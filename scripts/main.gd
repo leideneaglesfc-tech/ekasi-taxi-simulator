@@ -418,10 +418,24 @@ func _build_taxi() -> void:
         side_trim.position = Vector3(float(side) * 1.115, 0.78, 0.0)
         taxi.add_child(side_trim)
 
-        # Requested white side flags.
-        var flag := _make_mesh_box(Vector3(0.06, 0.48, 0.85), Color(1, 1, 1))
-        flag.position = Vector3(float(side) * 1.17, 2.0, 0.0)
-        taxi.add_child(flag)
+        # Long yellow reflective taxi stripe along each side.
+        var reflective_strip := _make_mesh_box(Vector3(0.055, 0.075, 3.72), Color(1.0, 0.78, 0.02))
+        reflective_strip.position = Vector3(float(side) * 1.13, 1.02, 0.0)
+        taxi.add_child(reflective_strip)
+
+        # South African flag graphic displayed lengthwise on both sides.
+        var flag_mesh := QuadMesh.new()
+        flag_mesh.size = Vector2(1.52, 0.48)
+        var flag_panel := MeshInstance3D.new()
+        flag_panel.mesh = flag_mesh
+        var flag_material := StandardMaterial3D.new()
+        flag_material.albedo_texture = _make_sa_flag_texture()
+        flag_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        flag_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+        flag_panel.material_override = flag_material
+        flag_panel.position = Vector3(float(side) * 1.145, 1.88, 0.0)
+        flag_panel.rotation.y = deg_to_rad(90.0 if side > 0 else -90.0)
+        taxi.add_child(flag_panel)
 
         # Four rubber tyres with simple metallic hubs.
         for z_pos in [-1.48, 1.48]:
@@ -560,6 +574,46 @@ func _build_taxi() -> void:
                 taxi.add_child(bolt)
 
     taxi.position = Vector3(0, 0.15, 25)
+
+func _make_sa_flag_texture() -> ImageTexture:
+    # Draw a compact South African flag texture in memory, avoiding external image files.
+    var image := Image.create(320, 120, false, Image.FORMAT_RGBA8)
+    for y in range(120):
+        for x in range(320):
+            var p := Vector2(float(x) / 319.0, float(y) / 119.0)
+            var colour := Color(0.86, 0.10, 0.12) if p.y < 0.5 else Color(0.04, 0.16, 0.48)
+
+            # Gold outer triangle and black inner triangle at the hoist.
+            if _flag_point_in_triangle(p, Vector2(0.0, 0.13), Vector2(0.0, 0.87), Vector2(0.34, 0.5)):
+                colour = Color(1.0, 0.76, 0.05)
+            if _flag_point_in_triangle(p, Vector2(0.0, 0.22), Vector2(0.0, 0.78), Vector2(0.27, 0.5)):
+                colour = Color(0.025, 0.025, 0.025)
+
+            # White borders and the green Y-shaped band.
+            var d1 := _flag_segment_distance(p, Vector2(0.0, 0.5), Vector2(1.0, 0.12))
+            var d2 := _flag_segment_distance(p, Vector2(0.0, 0.5), Vector2(1.0, 0.88))
+            var d3 := _flag_segment_distance(p, Vector2(0.0, 0.5), Vector2(1.0, 0.5))
+            var distance_to_y := minf(d3, minf(d1, d2))
+            if distance_to_y < 0.105:
+                colour = Color(1.0, 1.0, 1.0)
+            if distance_to_y < 0.065:
+                colour = Color(0.0, 0.48, 0.27)
+            image.set_pixel(x, y, colour)
+    return ImageTexture.create_from_image(image)
+
+func _flag_segment_distance(point: Vector2, start: Vector2, finish: Vector2) -> float:
+    var segment := finish - start
+    var length_squared := segment.length_squared()
+    var t := clampf((point - start).dot(segment) / length_squared, 0.0, 1.0)
+    return point.distance_to(start + segment * t)
+
+func _flag_point_in_triangle(point: Vector2, a: Vector2, b: Vector2, c: Vector2) -> bool:
+    var d1 := (point.x - b.x) * (a.y - b.y) - (a.x - b.x) * (point.y - b.y)
+    var d2 := (point.x - c.x) * (b.y - c.y) - (b.x - c.x) * (point.y - c.y)
+    var d3 := (point.x - a.x) * (c.y - a.y) - (c.x - a.x) * (point.y - a.y)
+    var has_negative := d1 < 0.0 or d2 < 0.0 or d3 < 0.0
+    var has_positive := d1 > 0.0 or d2 > 0.0 or d3 > 0.0
+    return not (has_negative and has_positive)
 
 func _build_camera() -> void:
     camera = Camera3D.new()
