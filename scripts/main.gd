@@ -109,14 +109,42 @@ func _build_taxi() -> void:
     taxi_collision.position.y = 1.35
     taxi.add_child(taxi_collision)
 
-    # Main body and raised passenger cabin.
-    var body := _make_mesh_box(Vector3(2.2, 1.55, 4.6), Color(0.91, 0.91, 0.86))
-    body.position.y = 1.05
-    taxi.add_child(body)
+    # Main body shell: floor and lower panels leave the cabin visible.
+    var floor_panel := _make_mesh_box(Vector3(2.12, 0.18, 4.48), Color(0.91, 0.91, 0.86))
+    floor_panel.position.y = 0.78
+    taxi.add_child(floor_panel)
 
-    var cabin := _make_mesh_box(Vector3(1.98, 1.25, 3.15), Color(0.94, 0.94, 0.90))
-    cabin.position = Vector3(0, 2.35, 0.12)
-    taxi.add_child(cabin)
+    var lower_left := _make_mesh_box(Vector3(0.16, 0.78, 4.45), Color(0.91, 0.91, 0.86))
+    lower_left.position = Vector3(-1.02, 1.12, 0.0)
+    taxi.add_child(lower_left)
+    var lower_right := _make_mesh_box(Vector3(0.16, 0.78, 4.45), Color(0.91, 0.91, 0.86))
+    lower_right.position = Vector3(1.02, 1.12, 0.0)
+    taxi.add_child(lower_right)
+
+    var bonnet := _make_mesh_box(Vector3(1.98, 0.42, 0.82), Color(0.91, 0.91, 0.86))
+    bonnet.position = Vector3(0, 1.28, -1.82)
+    taxi.add_child(bonnet)
+    var rear_panel := _make_mesh_box(Vector3(1.98, 0.42, 0.55), Color(0.91, 0.91, 0.86))
+    rear_panel.position = Vector3(0, 1.28, 1.94)
+    taxi.add_child(rear_panel)
+
+    # Roof and slim pillars frame open window areas so seats can be seen.
+    var roof := _make_mesh_box(Vector3(2.02, 0.16, 3.22), Color(0.94, 0.94, 0.90))
+    roof.position = Vector3(0, 3.02, 0.12)
+    taxi.add_child(roof)
+
+    for side in [-1, 1]:
+        for z_pos in [-1.40, -0.48, 0.48, 1.48]:
+            var pillar := _make_mesh_box(Vector3(0.10, 1.18, 0.12), Color(0.91, 0.91, 0.86))
+            pillar.position = Vector3(float(side) * 0.98, 2.34, z_pos)
+            taxi.add_child(pillar)
+
+    var front_pillar_left := _make_mesh_box(Vector3(0.12, 1.12, 0.12), Color(0.91, 0.91, 0.86))
+    front_pillar_left.position = Vector3(-0.92, 2.34, -1.48)
+    taxi.add_child(front_pillar_left)
+    var front_pillar_right := _make_mesh_box(Vector3(0.12, 1.12, 0.12), Color(0.91, 0.91, 0.86))
+    front_pillar_right.position = Vector3(0.92, 2.34, -1.48)
+    taxi.add_child(front_pillar_right)
 
     # Dark front and rear windscreens.
     var glass_colour := Color(0.075, 0.16, 0.21)
