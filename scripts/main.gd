@@ -24,6 +24,7 @@ var passengers_onboard := 0
 var passenger_label: Label
 var boarding_in_progress := false
 var passenger_door: MeshInstance3D
+var passenger_door_glass: MeshInstance3D
 
 const MAX_SPEED := 32.0
 const ACCELERATION := 13.0
@@ -140,6 +141,8 @@ func _board_passengers() -> void:
     if passenger_door:
         var open_tween := create_tween()
         open_tween.tween_property(passenger_door, "position:z", 1.55, 0.65)
+        if passenger_door_glass:
+            open_tween.parallel().tween_property(passenger_door_glass, "position:z", 1.55, 0.65)
         await open_tween.finished
 
     for i in range(4):
@@ -155,6 +158,8 @@ func _board_passengers() -> void:
     if passenger_door:
         var close_tween := create_tween()
         close_tween.tween_property(passenger_door, "position:z", 0.45, 0.65)
+        if passenger_door_glass:
+            close_tween.parallel().tween_property(passenger_door_glass, "position:z", 0.45, 0.65)
         await close_tween.finished
 
 func _make_passenger(index: int) -> Node3D:
@@ -366,7 +371,7 @@ func _build_taxi() -> void:
     passenger_door = _make_mesh_box(Vector3(0.10, 0.88, 1.05), Color(0.88, 0.89, 0.86))
     passenger_door.position = Vector3(1.08, 1.25, 0.45)
     taxi.add_child(passenger_door)
-    var passenger_door_glass := _make_mesh_box(Vector3(0.035, 0.42, 0.82), Color(0.075, 0.16, 0.21))
+    passenger_door_glass = _make_mesh_box(Vector3(0.035, 0.42, 0.82), Color(0.075, 0.16, 0.21))
     passenger_door_glass.position = Vector3(1.14, 2.15, 0.45)
     taxi.add_child(passenger_door_glass)
 
