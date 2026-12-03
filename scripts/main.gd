@@ -111,6 +111,67 @@ func _build_world() -> void:
             _add_box("Street building", Vector3(float(side) * 15.0, height * 0.5, z_pos), Vector3(width, height, 10.0), colour, true)
             _add_building_front(side, z_pos, width, height, i)
 
+    _build_street_scenery()
+
+func _build_street_scenery() -> void:
+    # Streetlights, utility poles, overhead cables, trees and small shop signs.
+    for side in [-1, 1]:
+        for i in range(6):
+            var z_pos := -55.0 + float(i) * 22.0
+            var x_pos := float(side) * 9.1
+            var pole := _make_mesh_cylinder(0.10, 6.2, Color(0.22, 0.23, 0.23))
+            pole.position = Vector3(x_pos, 3.1, z_pos)
+            add_child(pole)
+            var arm := _make_mesh_box(Vector3(0.10, 0.10, 1.35), Color(0.22, 0.23, 0.23))
+            arm.position = Vector3(x_pos - float(side) * 0.55, 6.0, z_pos)
+            add_child(arm)
+            var lamp := _make_mesh_box(Vector3(0.35, 0.12, 0.55), Color(0.88, 0.82, 0.58))
+            lamp.position = Vector3(x_pos - float(side) * 1.12, 5.92, z_pos)
+            add_child(lamp)
+
+        for i in range(5):
+            var tree_z := -46.0 + float(i) * 25.0
+            var tree_x := float(side) * 11.0
+            var trunk := _make_mesh_cylinder(0.18, 2.2, Color(0.30, 0.19, 0.11))
+            trunk.position = Vector3(tree_x, 1.1, tree_z)
+            add_child(trunk)
+            var crown := MeshInstance3D.new()
+            var crown_mesh := SphereMesh.new()
+            crown_mesh.radius = 1.35
+            crown_mesh.height = 2.5
+            crown.mesh = crown_mesh
+            crown.position = Vector3(tree_x, 2.65, tree_z)
+            var leaf_material := StandardMaterial3D.new()
+            leaf_material.albedo_color = Color(0.16, 0.34, 0.16)
+            leaf_material.roughness = 1.0
+            crown.material_override = leaf_material
+            add_child(crown)
+
+        # Low boundary walls and fence posts along selected residential plots.
+        for i in range(4):
+            var fence_z := -35.0 + float(i) * 38.0
+            _add_box("Boundary wall", Vector3(float(side) * 10.0, 0.62, fence_z), Vector3(0.22, 1.24, 7.0), Color(0.55, 0.52, 0.45), false)
+            for post_offset in [-3.2, 0.0, 3.2]:
+                var fence_post := _make_mesh_box(Vector3(0.16, 1.7, 0.16), Color(0.27, 0.29, 0.28))
+                fence_post.position = Vector3(float(side) * 9.82, 1.05, fence_z + post_offset)
+                add_child(fence_post)
+
+    # A few clearly marked corner shops facing the road.
+    for side in [-1, 1]:
+        for shop_index in [1, 4]:
+            var shop_z := -65.0 + float(shop_index) * 21.0
+            var shop_x := float(side) * 10.2
+            var sign_board := _make_mesh_box(Vector3(0.16, 0.72, 3.8), Color(0.08, 0.28, 0.20))
+            sign_board.position = Vector3(shop_x, 3.25, shop_z)
+            add_child(sign_board)
+            var sign_text := Label3D.new()
+            sign_text.text = "SPAZA SHOP"
+            sign_text.pixel_size = 0.012
+            sign_text.modulate = Color(1.0, 0.91, 0.62)
+            sign_text.position = Vector3(shop_x - float(side) * 0.11, 3.25, shop_z)
+            sign_text.rotation.y = deg_to_rad(90.0 if side > 0 else -90.0)
+            add_child(sign_text)
+
 func _add_building_front(side: int, z_pos: float, width: float, height: float, building_index: int) -> void:
     # Windows and a doorway face the street so the buildings read as homes and shops.
     var front_x := float(side) * (15.0 - width * 0.5) - float(side) * 0.09
