@@ -12,6 +12,9 @@ var steering := 0.0
 var throttle := 0.0
 var brake := 0.0
 var steering_input := 0.0
+var touch_throttle := 0.0
+var touch_brake := 0.0
+var touch_steering := 0.0
 var speed_label: Label
 
 const MAX_SPEED := 32.0
@@ -32,9 +35,9 @@ func _physics_process(delta: float) -> void:
 
     var forward_input := Input.get_action_strength("accelerate") - Input.get_action_strength("brake")
     var steer_input := Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
-    throttle = maxf(throttle, forward_input if forward_input > 0.0 else 0.0)
-    brake = maxf(brake, -forward_input if forward_input < 0.0 else 0.0)
-    steering_input = steer_input if absf(steer_input) > absf(steering_input) else steering_input
+    throttle = maxf(touch_throttle, forward_input if forward_input > 0.0 else 0.0)
+    brake = maxf(touch_brake, -forward_input if forward_input < 0.0 else 0.0)
+    steering_input = touch_steering if touch_steering != 0.0 else steer_input
 
     if throttle > 0.0:
         speed = move_toward(speed, MAX_SPEED, ACCELERATION * throttle * delta)
@@ -49,10 +52,6 @@ func _physics_process(delta: float) -> void:
     var direction := -taxi.global_transform.basis.z
     taxi.velocity = direction * speed
     taxi.move_and_slide()
-
-    throttle = 0.0
-    brake = 0.0
-    steering_input = 0.0
 
     if speed_label:
         speed_label.text = "SPEED  %03d km/h" % int(absf(speed) * 3.6)
@@ -165,13 +164,13 @@ func _add_control_button(layer: CanvasLayer, caption: String, offset: Vector2, a
 func _set_control(action: String, pressed: bool) -> void:
     match action:
         "accelerate":
-            throttle = 1.0 if pressed else 0.0
+            touch_throttle = 1.0 if pressed else 0.0
         "brake":
-            brake = 1.0 if pressed else 0.0
+            touch_brake = 1.0 if pressed else 0.0
         "steer_left":
-            steering_input = -1.0 if pressed else 0.0
+            touch_steering = -1.0 if pressed else 0.0
         "steer_right":
-            steering_input = 1.0 if pressed else 0.0
+            touch_steering = 1.0 if pressed else 0.0
 
 func _add_box(label: String, position: Vector3, size: Vector3, colour: Color, collision: bool) -> void:
     var body := StaticBody3D.new() if collision else Node3D.new()
