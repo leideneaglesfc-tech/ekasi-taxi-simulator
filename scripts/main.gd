@@ -25,6 +25,7 @@ var passenger_label: Label
 var boarding_in_progress := false
 var passenger_door: MeshInstance3D
 var passenger_door_glass: MeshInstance3D
+var waiting_passengers: Array[Node3D] = []
 
 const MAX_SPEED := 32.0
 const ACCELERATION := 13.0
@@ -72,7 +73,7 @@ func _physics_process(delta: float) -> void:
     _update_camera(delta)
     if passenger_label:
         passenger_label.text = "PASSENGERS  %02d / 12" % passengers_onboard
-    if taxi_stop_nearby and absf(speed) < 1.0 and passengers_onboard == 0 and not boarding_in_progress:
+    if taxi_stop_nearby and absf(speed) < 0.15 and throttle < 0.05 and passengers_onboard == 0 and not boarding_in_progress and not waiting_passengers.is_empty():
         _start_passenger_boarding()
 
 func _build_world() -> void:
@@ -236,6 +237,14 @@ func _build_taxi_stop() -> void:
     stop_area.body_entered.connect(_on_taxi_stop_entered)
     stop_area.body_exited.connect(_on_taxi_stop_exited)
 
+    # Passengers are visible at the rank from the beginning, waiting before the taxi arrives.
+    for i in range(4):
+        var waiting_person := _make_passenger(i)
+        waiting_person.name = "WaitingPassenger_%02d" % (i + 1)
+        waiting_person.position = Vector3(8.15, 0.24, -2.1 + float(i) * 1.25)
+        add_child(waiting_person)
+        waiting_passengers.append(waiting_person)
+
 func _on_taxi_stop_entered(body: Node3D) -> void:
     if body == taxi:
         taxi_stop_nearby = true
@@ -258,15 +267,18 @@ func _board_passengers() -> void:
             open_tween.parallel().tween_property(passenger_door_glass, "position:z", 1.55, 0.65)
         await open_tween.finished
 
-    for i in range(4):
-        var passenger := _make_passenger(i)
-        taxi.add_child(passenger)
-        passenger.position = Vector3(2.65, 0.0, -0.65 + float(i) * 0.38)
+    # Move the actual people who have been waiting at the stop into the taxi.
+    for i in range(waiting_passengers.size()):
+        var passenger: Node3D = waiting_passengers[i]
+        var seat_position := Vector3(-0.48 + float(i) * 0.32, 0.12, 1.02)
+        var doorway_position := taxi.to_global(Vector3(1.48, 0.12, 0.45))
         var boarding_tween := create_tween()
-        boarding_tween.tween_property(passenger, "position", Vector3(1.48, 0.38, 0.45), 0.75)
-        boarding_tween.tween_property(passenger, "position", Vector3(0.82, 0.72, 0.72), 0.65)
-        boarding_tween.tween_property(passenger, "position", Vector3(-0.48 + float(i) * 0.32, 0.72, 1.02), 0.65)
+        boarding_tween.tween_property(passenger, "global_position", doorway_position, 1.15)
+        boarding_tween.tween_property(passenger, "global_position", taxi.to_global(seat_position), 0.85)
         await boarding_tween.finished
+        passenger.reparent(taxi, true)
+        passenger.position = seat_position
+    waiting_passengers.clear()
 
     if passenger_door:
         var close_tween := create_tween()
