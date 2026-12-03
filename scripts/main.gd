@@ -16,6 +16,8 @@ var touch_throttle := 0.0
 var touch_brake := 0.0
 var touch_steering := 0.0
 var speed_label: Label
+var gear_label: Label
+var selected_gear := "D"
 
 const MAX_SPEED := 32.0
 const ACCELERATION := 13.0
@@ -50,11 +52,14 @@ func _physics_process(delta: float) -> void:
         taxi.rotate_y(-steering_input * TURN_RATE * delta * clampf(absf(speed) / 8.0, 0.25, 1.0))
 
     var direction := -taxi.global_transform.basis.z
-    taxi.velocity = direction * speed
+    var gear_direction := -1.0 if selected_gear == "R" else 1.0
+    taxi.velocity = direction * speed * gear_direction
     taxi.move_and_slide()
 
     if speed_label:
         speed_label.text = "SPEED  %03d km/h" % int(absf(speed) * 3.6)
+    if gear_label:
+        gear_label.text = "GEAR  " + selected_gear
 
     if camera:
         var target := taxi.global_position + Vector3(0.0, 4.0, 9.0).rotated(Vector3.UP, taxi.rotation.y)
@@ -154,6 +159,34 @@ func _build_hud() -> void:
     _add_control_button(layer, "RIGHT", Vector2(125, -105), "steer_right")
     _add_control_button(layer, "BRAKE", Vector2(-245, -105), "brake")
     _add_control_button(layer, "ACCELERATE", Vector2(-125, -105), "accelerate")
+
+    gear_label = Label.new()
+    gear_label.text = "GEAR  D"
+    gear_label.position = Vector2(-150, 70)
+    gear_label.anchor_left = 1.0
+    gear_label.anchor_right = 1.0
+    gear_label.add_theme_font_size_override("font_size", 22)
+    layer.add_child(gear_label)
+
+    _add_gear_button(layer, "DRIVE (D)", Vector2(-230, 110), "D")
+    _add_gear_button(layer, "REVERSE (R)", Vector2(-115, 110), "R")
+
+func _add_gear_button(layer: CanvasLayer, caption: String, offset: Vector2, gear: String) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(105, 58)
+    button.anchor_left = 1.0
+    button.anchor_right = 1.0
+    button.anchor_top = 0.0
+    button.anchor_bottom = 0.0
+    button.position = offset
+    button.pressed.connect(func(): _select_gear(gear))
+    layer.add_child(button)
+
+func _select_gear(gear: String) -> void:
+    # Change between Drive and Reverse only after slowing almost to a stop.
+    if absf(speed) < 1.0:
+        selected_gear = gear
 
 func _add_control_button(layer: CanvasLayer, caption: String, offset: Vector2, action: String) -> void:
     var button := Button.new()
