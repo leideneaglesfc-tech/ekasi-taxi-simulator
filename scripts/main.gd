@@ -94,6 +94,10 @@ func _build_world() -> void:
 
     _add_box("Ground", Vector3(0, -0.3, 0), Vector3(100, 0.5, 180), Color(0.28, 0.38, 0.25), true)
     _add_box("Road", Vector3(0, 0.0, 0), Vector3(12, 0.12, 180), Color(0.12, 0.13, 0.14), true)
+    # Raised pavements and kerbs on both sides of the road.
+    for side in [-1, 1]:
+        _add_box("Pavement", Vector3(float(side) * 7.25, 0.12, 0), Vector3(2.2, 0.24, 180), Color(0.48, 0.47, 0.43), true)
+        _add_box("Kerb", Vector3(float(side) * 6.12, 0.13, 0), Vector3(0.22, 0.28, 180), Color(0.72, 0.70, 0.64), true)
 
     for z in range(-80, 90, 12):
         _add_box("Road marking", Vector3(0, 0.08, z), Vector3(0.18, 0.03, 5.0), Color(0.92, 0.88, 0.68), false)
@@ -105,6 +109,53 @@ func _build_world() -> void:
             var height := 5.0 + float((i * 7) % 8)
             var colour := Color(0.62, 0.48, 0.35) if i % 2 == 0 else Color(0.48, 0.55, 0.61)
             _add_box("Street building", Vector3(float(side) * 15.0, height * 0.5, z_pos), Vector3(width, height, 10.0), colour, true)
+            _add_building_front(side, z_pos, width, height, i)
+
+func _add_building_front(side: int, z_pos: float, width: float, height: float, building_index: int) -> void:
+    # Windows and a doorway face the street so the buildings read as homes and shops.
+    var front_x := float(side) * (15.0 - width * 0.5) - float(side) * 0.09
+    var window_colour := Color(0.055, 0.095, 0.12)
+    var frame_colour := Color(0.82, 0.78, 0.66)
+    var window_y := minf(2.35, height - 1.25)
+    for window_z in [-2.7, 2.7]:
+        _add_box("Window frame", Vector3(front_x, window_y, z_pos + window_z), Vector3(0.12, 1.25, 1.35), frame_colour, false)
+        _add_box("Window glass", Vector3(front_x - float(side) * 0.075, window_y, z_pos + window_z), Vector3(0.035, 1.02, 1.08), window_colour, false)
+        _add_box("Window divider", Vector3(front_x - float(side) * 0.10, window_y, z_pos + window_z), Vector3(0.045, 1.02, 0.07), frame_colour, false)
+    var door_colour := Color(0.28, 0.17, 0.11) if building_index % 2 == 0 else Color(0.12, 0.25, 0.34)
+    _add_box("House entrance", Vector3(front_x, 1.0, z_pos), Vector3(0.14, 2.0, 1.0), door_colour, false)
+    _add_box("Door handle", Vector3(front_x - float(side) * 0.09, 1.0, z_pos + 0.32), Vector3(0.04, 0.12, 0.06), Color(0.82, 0.68, 0.30), false)
+    _add_box("Roof edge", Vector3(float(side) * 15.0, height + 0.12, z_pos), Vector3(width + 0.35, 0.24, 10.3), Color(0.24, 0.23, 0.22), false)
+
+func _make_surface_material(base_colour: Color, surface_type: String) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = base_colour
+    material.roughness = 0.92
+    var noise := FastNoiseLite.new()
+    var texture := NoiseTexture2D.new()
+    texture.width = 256
+    texture.height = 256
+    texture.seamless = true
+    if surface_type == "Road":
+        noise.frequency = 0.045
+        texture.noise = noise
+        material.albedo_texture = texture
+        material.uv1_scale = Vector3(3.0, 3.0, 3.0)
+    elif surface_type == "Ground":
+        noise.frequency = 0.025
+        texture.noise = noise
+        material.albedo_texture = texture
+        material.uv1_scale = Vector3(5.0, 5.0, 5.0)
+    elif surface_type == "Street building":
+        noise.frequency = 0.018
+        texture.noise = noise
+        material.albedo_texture = texture
+        material.uv1_scale = Vector3(2.0, 2.0, 2.0)
+    elif surface_type == "Pavement":
+        noise.frequency = 0.035
+        texture.noise = noise
+        material.albedo_texture = texture
+        material.uv1_scale = Vector3(2.0, 2.0, 2.0)
+    return material
 
 func _build_taxi_stop() -> void:
     # A simple roadside pickup point with a visible taxi-rank sign.
@@ -571,6 +622,8 @@ func _add_box(label: String, position: Vector3, size: Vector3, colour: Color, co
     body.position = position
     add_child(body)
     var mesh := _make_mesh_box(size, colour)
+    if label == "Ground" or label == "Road" or label == "Street building" or label == "Pavement":
+        mesh.material_override = _make_surface_material(colour, label)
     body.add_child(mesh)
     if collision:
         var shape := CollisionShape3D.new()
