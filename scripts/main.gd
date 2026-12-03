@@ -18,6 +18,7 @@ var touch_steering := 0.0
 var speed_label: Label
 var gear_label: Label
 var selected_gear := "D"
+var camera_mode := 0
 
 const MAX_SPEED := 32.0
 const ACCELERATION := 13.0
@@ -61,10 +62,7 @@ func _physics_process(delta: float) -> void:
     if gear_label:
         gear_label.text = "GEAR  " + selected_gear
 
-    if camera:
-        var target := taxi.global_position + Vector3(0.0, 4.0, 9.0).rotated(Vector3.UP, taxi.rotation.y)
-        camera.global_position = camera.global_position.lerp(target, 5.0 * delta)
-        camera.look_at(taxi.global_position + Vector3(0.0, 1.2, 0.0), Vector3.UP)
+    _update_camera(delta)
 
 func _build_world() -> void:
     var environment := WorldEnvironment.new()
@@ -305,6 +303,37 @@ func _build_hud() -> void:
 
     _add_gear_button(layer, "DRIVE (D)", Vector2(-230, 110), "D")
     _add_gear_button(layer, "REVERSE (R)", Vector2(-115, 110), "R")
+    _add_camera_button(layer)
+
+
+func _add_camera_button(layer: CanvasLayer) -> void:
+    var button := Button.new()
+    button.text = "CAMERA"
+    button.custom_minimum_size = Vector2(112, 54)
+    button.anchor_left = 1.0
+    button.anchor_right = 1.0
+    button.anchor_top = 0.0
+    button.anchor_bottom = 0.0
+    button.position = Vector2(-128, 18)
+    button.pressed.connect(_cycle_camera)
+    layer.add_child(button)
+
+func _cycle_camera() -> void:
+    camera_mode = (camera_mode + 1) % 3
+
+func _update_camera(delta: float) -> void:
+    if camera == null or taxi == null:
+        return
+
+    var offset := Vector3(0.0, 4.0, 9.0)
+    if camera_mode == 1:
+        offset = Vector3(0.0, 4.0, -9.0)
+    elif camera_mode == 2:
+        offset = Vector3(9.0, 3.2, 0.0)
+
+    var target_position := taxi.global_position + offset.rotated(Vector3.UP, taxi.rotation.y)
+    camera.global_position = camera.global_position.lerp(target_position, 5.0 * delta)
+    camera.look_at(taxi.global_position + Vector3(0.0, 1.35, 0.0), Vector3.UP)
 
 func _add_gear_button(layer: CanvasLayer, caption: String, offset: Vector2, gear: String) -> void:
     var button := Button.new()
