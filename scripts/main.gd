@@ -185,6 +185,60 @@ func _build_taxi() -> void:
     rear_bumper.position = Vector3(0, 0.48, 2.34)
     taxi.add_child(rear_bumper)
 
+    # Basic visible cabin interior: dashboard, seats and steering wheel.
+    var dashboard := _make_mesh_box(Vector3(1.72, 0.22, 0.48), Color(0.12, 0.14, 0.15))
+    dashboard.position = Vector3(0, 1.55, -1.42)
+    taxi.add_child(dashboard)
+
+    var instrument_panel := _make_mesh_box(Vector3(0.62, 0.12, 0.08), Color(0.035, 0.045, 0.05))
+    instrument_panel.position = Vector3(0, 1.70, -1.55)
+    taxi.add_child(instrument_panel)
+
+    var steering_column := _make_mesh_box(Vector3(0.10, 0.10, 0.42), Color(0.10, 0.10, 0.10))
+    steering_column.position = Vector3(-0.48, 1.78, -1.05)
+    steering_column.rotation.x = deg_to_rad(-18.0)
+    taxi.add_child(steering_column)
+
+    var steering_wheel := _make_mesh_cylinder(0.25, 0.055, Color(0.055, 0.06, 0.065))
+    steering_wheel.position = Vector3(-0.48, 1.88, -0.88)
+    steering_wheel.rotation.x = deg_to_rad(90.0)
+    taxi.add_child(steering_wheel)
+
+    # Two front seats and a simple rear passenger bench.
+    for seat_x in [-0.48, 0.48]:
+        var seat_base := _make_mesh_box(Vector3(0.62, 0.18, 0.62), Color(0.12, 0.13, 0.14))
+        seat_base.position = Vector3(float(seat_x), 1.48, -0.55)
+        taxi.add_child(seat_base)
+        var seat_back := _make_mesh_box(Vector3(0.62, 0.78, 0.18), Color(0.10, 0.11, 0.12))
+        seat_back.position = Vector3(float(seat_x), 1.88, -0.28)
+        taxi.add_child(seat_back)
+
+    var rear_bench := _make_mesh_box(Vector3(1.55, 0.30, 0.62), Color(0.13, 0.14, 0.15))
+    rear_bench.position = Vector3(0, 1.50, 0.95)
+    taxi.add_child(rear_bench)
+
+    var rear_backrest := _make_mesh_box(Vector3(1.55, 0.72, 0.18), Color(0.11, 0.12, 0.13))
+    rear_backrest.position = Vector3(0, 1.90, 1.18)
+    taxi.add_child(rear_backrest)
+
+    # Side mirrors and a visible sliding-door seam/step.
+    for side in [-1, 1]:
+        var mirror_arm := _make_mesh_box(Vector3(0.30, 0.055, 0.07), Color(0.12, 0.13, 0.14))
+        mirror_arm.position = Vector3(float(side) * 1.23, 2.02, -1.45)
+        taxi.add_child(mirror_arm)
+
+        var mirror := _make_mesh_box(Vector3(0.12, 0.25, 0.32), Color(0.07, 0.09, 0.10))
+        mirror.position = Vector3(float(side) * 1.38, 2.08, -1.48)
+        taxi.add_child(mirror)
+
+        var door_seam := _make_mesh_box(Vector3(0.035, 0.92, 0.035), Color(0.38, 0.39, 0.38))
+        door_seam.position = Vector3(float(side) * 1.13, 1.42, 0.35)
+        taxi.add_child(door_seam)
+
+        var entry_step := _make_mesh_box(Vector3(0.28, 0.10, 1.05), Color(0.20, 0.21, 0.22))
+        entry_step.position = Vector3(float(side) * 1.18, 0.48, 0.52)
+        taxi.add_child(entry_step)
+
     taxi.position = Vector3(0, 0.15, 25)
 
 func _build_camera() -> void:
