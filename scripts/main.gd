@@ -22,7 +22,8 @@ var camera_mode := 0
 var taxi_stop_nearby := false
 var passengers_onboard := 0
 var passenger_label: Label
-var pickup_button: Button
+var boarding_in_progress := false
+var passenger_door: MeshInstance3D
 
 const MAX_SPEED := 32.0
 const ACCELERATION := 13.0
@@ -70,8 +71,8 @@ func _physics_process(delta: float) -> void:
     _update_camera(delta)
     if passenger_label:
         passenger_label.text = "PASSENGERS  %02d / 12" % passengers_onboard
-    if pickup_button:
-        pickup_button.visible = taxi_stop_nearby and absf(speed) < 1.0 and passengers_onboard == 0
+    if taxi_stop_nearby and absf(speed) < 1.0 and passengers_onboard == 0 and not boarding_in_progress:
+        _start_passenger_boarding()
 
 func _build_world() -> void:
     var environment := WorldEnvironment.new()
@@ -129,11 +130,83 @@ func _on_taxi_stop_exited(body: Node3D) -> void:
     if body == taxi:
         taxi_stop_nearby = false
 
-func _pickup_passengers() -> void:
-    if taxi_stop_nearby and absf(speed) < 1.0 and passengers_onboard == 0:
-        passengers_onboard = 4
-        if pickup_button:
-            pickup_button.visible = false
+func _start_passenger_boarding() -> void:
+    boarding_in_progress = true
+    await _board_passengers()
+    passengers_onboard = 4
+    boarding_in_progress = false
+
+func _board_passengers() -> void:
+    if passenger_door:
+        var open_tween := create_tween()
+        open_tween.tween_property(passenger_door, "position:z", 1.55, 0.65)
+        await open_tween.finished
+
+    for i in range(4):
+        var passenger := _make_passenger(i)
+        taxi.add_child(passenger)
+        passenger.position = Vector3(2.65, 0.0, -0.65 + float(i) * 0.38)
+        var boarding_tween := create_tween()
+        boarding_tween.tween_property(passenger, "position", Vector3(1.48, 0.38, 0.45), 0.75)
+        boarding_tween.tween_property(passenger, "position", Vector3(0.82, 0.72, 0.72), 0.65)
+        boarding_tween.tween_property(passenger, "position", Vector3(-0.48 + float(i) * 0.32, 0.72, 1.02), 0.65)
+        await boarding_tween.finished
+
+    if passenger_door:
+        var close_tween := create_tween()
+        close_tween.tween_property(passenger_door, "position:z", 0.45, 0.65)
+        await close_tween.finished
+
+func _make_passenger(index: int) -> Node3D:
+    var person := Node3D.new()
+    person.name = "Passenger_%02d" % (index + 1)
+    var clothes := [Color(0.12, 0.28, 0.68), Color(0.62, 0.16, 0.12), Color(0.12, 0.42, 0.25), Color(0.42, 0.24, 0.58)]
+    var body_material := StandardMaterial3D.new()
+    body_material.albedo_color = clothes[index % clothes.size()]
+    var skin_material := StandardMaterial3D.new()
+    skin_material.albedo_color = Color(0.48, 0.30, 0.20)
+
+    var torso := MeshInstance3D.new()
+    var torso_mesh := CapsuleMesh.new()
+    torso_mesh.radius = 0.19
+    torso_mesh.height = 0.72
+    torso.mesh = torso_mesh
+    torso.position.y = 0.98
+    torso.material_override = body_material
+    person.add_child(torso)
+
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.16
+    head_mesh.height = 0.32
+    head.mesh = head_mesh
+    head.position.y = 1.45
+    head.material_override = skin_material
+    person.add_child(head)
+
+    for leg_x in [-0.10, 0.10]:
+        var leg := MeshInstance3D.new()
+        var leg_mesh := CapsuleMesh.new()
+        leg_mesh.radius = 0.075
+        leg_mesh.height = 0.48
+        leg.mesh = leg_mesh
+        leg.position = Vector3(float(leg_x), 0.40, 0.0)
+        var leg_material := StandardMaterial3D.new()
+        leg_material.albedo_color = Color(0.10, 0.11, 0.14)
+        leg.material_override = leg_material
+        person.add_child(leg)
+
+    for arm_x in [-0.25, 0.25]:
+        var arm := MeshInstance3D.new()
+        var arm_mesh := CapsuleMesh.new()
+        arm_mesh.radius = 0.065
+        arm_mesh.height = 0.48
+        arm.mesh = arm_mesh
+        arm.position = Vector3(float(arm_x), 0.96, 0.0)
+        arm.rotation.z = deg_to_rad(-18.0 if arm_x < 0.0 else 18.0)
+        arm.material_override = skin_material
+        person.add_child(arm)
+    return person
 
 func _build_taxi() -> void:
     taxi = CharacterBody3D.new()
@@ -155,9 +228,12 @@ func _build_taxi() -> void:
     var lower_left := _make_mesh_box(Vector3(0.16, 0.78, 4.45), Color(0.91, 0.91, 0.86))
     lower_left.position = Vector3(-1.02, 1.12, 0.0)
     taxi.add_child(lower_left)
-    var lower_right := _make_mesh_box(Vector3(0.16, 0.78, 4.45), Color(0.91, 0.91, 0.86))
-    lower_right.position = Vector3(1.02, 1.12, 0.0)
-    taxi.add_child(lower_right)
+    var lower_right_front := _make_mesh_box(Vector3(0.16, 0.78, 2.45), Color(0.91, 0.91, 0.86))
+    lower_right_front.position = Vector3(1.02, 1.12, -1.0)
+    taxi.add_child(lower_right_front)
+    var lower_right_rear := _make_mesh_box(Vector3(0.16, 0.78, 1.35), Color(0.91, 0.91, 0.86))
+    lower_right_rear.position = Vector3(1.02, 1.12, 1.55)
+    taxi.add_child(lower_right_rear)
 
     var bonnet := _make_mesh_box(Vector3(1.98, 0.42, 0.82), Color(0.91, 0.91, 0.86))
     bonnet.position = Vector3(0, 1.28, -1.82)
@@ -287,6 +363,13 @@ func _build_taxi() -> void:
     rear_backrest.position = Vector3(0, 1.90, 1.18)
     taxi.add_child(rear_backrest)
 
+    passenger_door = _make_mesh_box(Vector3(0.10, 0.88, 1.05), Color(0.88, 0.89, 0.86))
+    passenger_door.position = Vector3(1.08, 1.25, 0.45)
+    taxi.add_child(passenger_door)
+    var passenger_door_glass := _make_mesh_box(Vector3(0.035, 0.42, 0.82), Color(0.075, 0.16, 0.21))
+    passenger_door_glass.position = Vector3(1.14, 2.15, 0.45)
+    taxi.add_child(passenger_door_glass)
+
     # Side mirrors and a visible sliding-door seam/step.
     for side in [-1, 1]:
         var mirror_arm := _make_mesh_box(Vector3(0.30, 0.055, 0.07), Color(0.12, 0.13, 0.14))
@@ -392,13 +475,6 @@ func _build_hud() -> void:
     passenger_label.add_theme_font_size_override("font_size", 18)
     layer.add_child(passenger_label)
 
-    pickup_button = Button.new()
-    pickup_button.text = "PICK UP 4"
-    pickup_button.custom_minimum_size = Vector2(150, 58)
-    pickup_button.position = Vector2(16, 122)
-    pickup_button.visible = false
-    pickup_button.pressed.connect(_pickup_passengers)
-    layer.add_child(pickup_button)
 
 
 func _add_camera_button(layer: CanvasLayer) -> void:
