@@ -122,7 +122,7 @@ func _build_street_scenery() -> void:
             var pole := _make_mesh_cylinder(0.10, 6.2, Color(0.22, 0.23, 0.23))
             pole.position = Vector3(x_pos, 3.1, z_pos)
             add_child(pole)
-            var arm := _make_mesh_box(Vector3(0.10, 0.10, 1.35), Color(0.22, 0.23, 0.23))
+            var arm := _make_mesh_box(Vector3(1.35, 0.10, 0.10), Color(0.22, 0.23, 0.23))
             arm.position = Vector3(x_pos - float(side) * 0.55, 6.0, z_pos)
             add_child(arm)
             var lamp := _make_mesh_box(Vector3(0.35, 0.12, 0.55), Color(0.88, 0.82, 0.58))
@@ -166,10 +166,11 @@ func _build_street_scenery() -> void:
             add_child(sign_board)
             var sign_text := Label3D.new()
             sign_text.text = "SPAZA SHOP"
+            sign_text.font_size = 48
             sign_text.pixel_size = 0.012
             sign_text.modulate = Color(1.0, 0.91, 0.62)
             sign_text.position = Vector3(shop_x - float(side) * 0.11, 3.25, shop_z)
-            sign_text.rotation.y = deg_to_rad(90.0 if side > 0 else -90.0)
+            sign_text.rotation.y = deg_to_rad(-90.0 if side > 0 else 90.0)
             add_child(sign_text)
 
 func _add_building_front(side: int, z_pos: float, width: float, height: float, building_index: int) -> void:
