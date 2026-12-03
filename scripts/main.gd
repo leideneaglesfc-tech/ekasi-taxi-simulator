@@ -265,6 +265,47 @@ func _build_taxi() -> void:
         entry_step.position = Vector3(float(side) * 1.18, 0.48, 0.52)
         taxi.add_child(entry_step)
 
+    # Front grille slats and number plate.
+    for bar_y in [0.90, 1.00, 1.10]:
+        var grille_bar := _make_mesh_box(Vector3(0.72, 0.035, 0.035), Color(0.48, 0.50, 0.51))
+        grille_bar.position = Vector3(0, bar_y, -2.375)
+        taxi.add_child(grille_bar)
+
+    var number_plate := _make_mesh_box(Vector3(0.52, 0.13, 0.035), Color(0.92, 0.92, 0.82))
+    number_plate.position = Vector3(0, 0.66, -2.43)
+    taxi.add_child(number_plate)
+
+    # Two windscreen wipers.
+    for wiper_x in [-0.42, 0.42]:
+        var wiper := _make_mesh_box(Vector3(0.66, 0.035, 0.045), Color(0.035, 0.04, 0.045))
+        wiper.position = Vector3(float(wiper_x), 1.68, -1.57)
+        wiper.rotation.z = deg_to_rad(-8.0 if wiper_x < 0 else 8.0)
+        taxi.add_child(wiper)
+
+    # Sliding-door upper and lower guide rails on both sides.
+    for side in [-1, 1]:
+        var upper_rail := _make_mesh_box(Vector3(0.055, 0.055, 1.28), Color(0.42, 0.43, 0.44))
+        upper_rail.position = Vector3(float(side) * 1.12, 1.92, 0.52)
+        taxi.add_child(upper_rail)
+
+        var lower_rail := _make_mesh_box(Vector3(0.055, 0.045, 1.18), Color(0.42, 0.43, 0.44))
+        lower_rail.position = Vector3(float(side) * 1.12, 1.02, 0.52)
+        taxi.add_child(lower_rail)
+
+    # Small wheel centre caps and visible lug nuts.
+    for side in [-1, 1]:
+        for wheel_z in [-1.48, 1.48]:
+            var cap := _make_mesh_cylinder(0.105, 0.33, Color(0.72, 0.74, 0.76))
+            cap.position = Vector3(float(side) * 1.145, 0.52, wheel_z)
+            cap.rotation.z = deg_to_rad(90.0)
+            taxi.add_child(cap)
+            for bolt_index in range(5):
+                var angle := TAU * float(bolt_index) / 5.0
+                var bolt := _make_mesh_cylinder(0.025, 0.34, Color(0.18, 0.19, 0.20))
+                bolt.position = Vector3(float(side) * 1.155, 0.52 + cos(angle) * 0.145, wheel_z + sin(angle) * 0.145)
+                bolt.rotation.z = deg_to_rad(90.0)
+                taxi.add_child(bolt)
+
     taxi.position = Vector3(0, 0.15, 25)
 
 func _build_camera() -> void:
