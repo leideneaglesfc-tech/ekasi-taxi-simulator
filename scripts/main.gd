@@ -19,6 +19,10 @@ var speed_label: Label
 var gear_label: Label
 var selected_gear := "D"
 var camera_mode := 0
+var taxi_stop_nearby := false
+var passengers_onboard := 0
+var passenger_label: Label
+var pickup_button: Button
 
 const MAX_SPEED := 32.0
 const ACCELERATION := 13.0
@@ -28,6 +32,7 @@ const TURN_RATE := 1.25
 
 func _ready() -> void:
     _build_world()
+    _build_taxi_stop()
     _build_taxi()
     _build_camera()
     _build_hud()
@@ -63,6 +68,10 @@ func _physics_process(delta: float) -> void:
         gear_label.text = "GEAR  " + selected_gear
 
     _update_camera(delta)
+    if passenger_label:
+        passenger_label.text = "PASSENGERS  %02d / 12" % passengers_onboard
+    if pickup_button:
+        pickup_button.visible = taxi_stop_nearby and absf(speed) < 1.0 and passengers_onboard == 0
 
 func _build_world() -> void:
     var environment := WorldEnvironment.new()
@@ -94,6 +103,37 @@ func _build_world() -> void:
             var height := 5.0 + float((i * 7) % 8)
             var colour := Color(0.62, 0.48, 0.35) if i % 2 == 0 else Color(0.48, 0.55, 0.61)
             _add_box("Street building", Vector3(float(side) * 15.0, height * 0.5, z_pos), Vector3(width, height, 10.0), colour, true)
+
+func _build_taxi_stop() -> void:
+    # A simple roadside pickup point with a visible taxi-rank sign.
+    _add_box("Taxi stop post", Vector3(7.0, 1.35, 0.0), Vector3(0.16, 2.7, 0.16), Color(0.22, 0.23, 0.24), false)
+    _add_box("Taxi stop sign", Vector3(7.0, 2.55, 0.0), Vector3(0.18, 0.85, 1.65), Color(0.95, 0.72, 0.08), false)
+
+    var stop_area := Area3D.new()
+    stop_area.name = "TaxiPickupArea"
+    stop_area.position = Vector3(0.0, 1.0, 0.0)
+    var stop_shape := CollisionShape3D.new()
+    var sphere := SphereShape3D.new()
+    sphere.radius = 6.0
+    stop_shape.shape = sphere
+    stop_area.add_child(stop_shape)
+    add_child(stop_area)
+    stop_area.body_entered.connect(_on_taxi_stop_entered)
+    stop_area.body_exited.connect(_on_taxi_stop_exited)
+
+func _on_taxi_stop_entered(body: Node3D) -> void:
+    if body == taxi:
+        taxi_stop_nearby = true
+
+func _on_taxi_stop_exited(body: Node3D) -> void:
+    if body == taxi:
+        taxi_stop_nearby = false
+
+func _pickup_passengers() -> void:
+    if taxi_stop_nearby and absf(speed) < 1.0 and passengers_onboard == 0:
+        passengers_onboard = 4
+        if pickup_button:
+            pickup_button.visible = false
 
 func _build_taxi() -> void:
     taxi = CharacterBody3D.new()
@@ -345,6 +385,20 @@ func _build_hud() -> void:
     _add_gear_button(layer, "DRIVE (D)", Vector2(-230, 110), "D")
     _add_gear_button(layer, "REVERSE (R)", Vector2(-115, 110), "R")
     _add_camera_button(layer)
+
+    passenger_label = Label.new()
+    passenger_label.text = "PASSENGERS  00 / 12"
+    passenger_label.position = Vector2(16, 76)
+    passenger_label.add_theme_font_size_override("font_size", 18)
+    layer.add_child(passenger_label)
+
+    pickup_button = Button.new()
+    pickup_button.text = "PICK UP 4"
+    pickup_button.custom_minimum_size = Vector2(150, 58)
+    pickup_button.position = Vector2(16, 122)
+    pickup_button.visible = false
+    pickup_button.pressed.connect(_pickup_passengers)
+    layer.add_child(pickup_button)
 
 
 func _add_camera_button(layer: CanvasLayer) -> void:
