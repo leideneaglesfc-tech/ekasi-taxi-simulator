@@ -97,6 +97,13 @@ func _build_taxi() -> void:
     taxi.name = "QuantumInspiredTaxi"
     add_child(taxi)
 
+    var taxi_collision := CollisionShape3D.new()
+    var taxi_shape := BoxShape3D.new()
+    taxi_shape.size = Vector3(2.2, 2.8, 4.6)
+    taxi_collision.shape = taxi_shape
+    taxi_collision.position.y = 1.35
+    taxi.add_child(taxi_collision)
+
     var body := _make_mesh_box(Vector3(2.2, 1.7, 4.6), Color(0.88, 0.88, 0.82))
     body.position.y = 1.25
     taxi.add_child(body)
