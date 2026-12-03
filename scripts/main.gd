@@ -109,28 +109,81 @@ func _build_taxi() -> void:
     taxi_collision.position.y = 1.35
     taxi.add_child(taxi_collision)
 
-    var body := _make_mesh_box(Vector3(2.2, 1.7, 4.6), Color(0.88, 0.88, 0.82))
-    body.position.y = 1.25
+    # Main body and raised passenger cabin.
+    var body := _make_mesh_box(Vector3(2.2, 1.55, 4.6), Color(0.91, 0.91, 0.86))
+    body.position.y = 1.05
     taxi.add_child(body)
 
-    var roof := _make_mesh_box(Vector3(1.95, 0.85, 2.7), Color(0.92, 0.92, 0.88))
-    roof.position = Vector3(0, 2.45, 0.15)
-    taxi.add_child(roof)
+    var cabin := _make_mesh_box(Vector3(1.98, 1.25, 3.15), Color(0.94, 0.94, 0.90))
+    cabin.position = Vector3(0, 2.35, 0.12)
+    taxi.add_child(cabin)
 
-    var windscreen := _make_mesh_box(Vector3(1.75, 0.62, 0.08), Color(0.12, 0.2, 0.25))
-    windscreen.position = Vector3(0, 1.95, -2.27)
-    taxi.add_child(windscreen)
+    # Dark front and rear windscreens.
+    var glass_colour := Color(0.075, 0.16, 0.21)
+    var front_glass := _make_mesh_box(Vector3(1.72, 0.78, 0.07), glass_colour)
+    front_glass.position = Vector3(0, 2.02, -1.48)
+    front_glass.rotation.x = deg_to_rad(-8.0)
+    taxi.add_child(front_glass)
 
-    # White side flags are a recognisable part of the requested local taxi style.
+    var rear_glass := _make_mesh_box(Vector3(1.72, 0.72, 0.07), glass_colour)
+    rear_glass.position = Vector3(0, 2.02, 1.72)
+    taxi.add_child(rear_glass)
+
+    # Three passenger windows on each side, with visible door pillars.
     for side in [-1, 1]:
+        for z_pos in [-0.92, 0.0, 0.92]:
+            var side_window := _make_mesh_box(Vector3(0.055, 0.68, 0.78), glass_colour)
+            side_window.position = Vector3(float(side) * 1.015, 2.36, z_pos)
+            taxi.add_child(side_window)
+
+        # Door handles and lower side trim.
+        for z_pos in [-0.45, 0.72]:
+            var handle := _make_mesh_box(Vector3(0.045, 0.07, 0.24), Color(0.16, 0.17, 0.18))
+            handle.position = Vector3(float(side) * 1.12, 1.48, z_pos)
+            taxi.add_child(handle)
+
+        var side_trim := _make_mesh_box(Vector3(0.045, 0.10, 3.75), Color(0.72, 0.73, 0.70))
+        side_trim.position = Vector3(float(side) * 1.115, 0.78, 0.0)
+        taxi.add_child(side_trim)
+
+        # Requested white side flags.
         var flag := _make_mesh_box(Vector3(0.06, 0.48, 0.85), Color(1, 1, 1))
-        flag.position = Vector3(float(side) * 1.15, 2.0, 0.0)
+        flag.position = Vector3(float(side) * 1.17, 2.0, 0.0)
         taxi.add_child(flag)
 
-        for z in [-1.45, 1.45]:
-            var wheel := _make_mesh_box(Vector3(0.28, 0.78, 0.78), Color(0.045, 0.045, 0.05))
-            wheel.position = Vector3(float(side) * 1.12, 0.55, z)
+        # Four rubber tyres with simple metallic hubs.
+        for z_pos in [-1.48, 1.48]:
+            var wheel := _make_mesh_cylinder(0.43, 0.30, Color(0.035, 0.035, 0.04))
+            wheel.position = Vector3(float(side) * 1.12, 0.52, z_pos)
+            wheel.rotation.z = deg_to_rad(90.0)
             taxi.add_child(wheel)
+
+            var hub := _make_mesh_cylinder(0.20, 0.315, Color(0.58, 0.60, 0.62))
+            hub.position = Vector3(float(side) * 1.13, 0.52, z_pos)
+            hub.rotation.z = deg_to_rad(90.0)
+            taxi.add_child(hub)
+
+    # Front grille, bumper, headlights and rear lights.
+    var grille := _make_mesh_box(Vector3(0.82, 0.28, 0.06), Color(0.12, 0.13, 0.14))
+    grille.position = Vector3(0, 0.98, -2.33)
+    taxi.add_child(grille)
+
+    var front_bumper := _make_mesh_box(Vector3(2.18, 0.20, 0.16), Color(0.20, 0.21, 0.22))
+    front_bumper.position = Vector3(0, 0.48, -2.34)
+    taxi.add_child(front_bumper)
+
+    for side in [-1, 1]:
+        var headlight := _make_mesh_box(Vector3(0.38, 0.28, 0.08), Color(1.0, 0.91, 0.66))
+        headlight.position = Vector3(float(side) * 0.78, 1.12, -2.34)
+        taxi.add_child(headlight)
+
+        var tail_light := _make_mesh_box(Vector3(0.30, 0.42, 0.08), Color(0.75, 0.035, 0.025))
+        tail_light.position = Vector3(float(side) * 0.82, 1.12, 2.34)
+        taxi.add_child(tail_light)
+
+    var rear_bumper := _make_mesh_box(Vector3(2.18, 0.18, 0.16), Color(0.20, 0.21, 0.22))
+    rear_bumper.position = Vector3(0, 0.48, 2.34)
+    taxi.add_child(rear_bumper)
 
     taxi.position = Vector3(0, 0.15, 25)
 
@@ -211,6 +264,19 @@ func _set_control(action: String, pressed: bool) -> void:
             touch_steering = -1.0 if pressed else 0.0
         "steer_right":
             touch_steering = 1.0 if pressed else 0.0
+
+func _make_mesh_cylinder(radius: float, height: float, colour: Color) -> MeshInstance3D:
+    var instance := MeshInstance3D.new()
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = radius
+    mesh.bottom_radius = radius
+    mesh.height = height
+    instance.mesh = mesh
+    var material := StandardMaterial3D.new()
+    material.albedo_color = colour
+    material.roughness = 0.9
+    instance.material_override = material
+    return instance
 
 func _add_box(label: String, position: Vector3, size: Vector3, colour: Color, collision: bool) -> void:
     var body := StaticBody3D.new() if collision else Node3D.new()
