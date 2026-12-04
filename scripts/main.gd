@@ -375,7 +375,8 @@ func _build_cape_town_world() -> void:
 		rank_board.text = dname + "\nTAXI RANK"
 		rank_board.font_size = 56
 		rank_board.position = Vector3(-side_sign * 6.6, 4.2, 0.0)
-		rank_board.rotation_degrees.y = -side_sign * 90.0
+		rank_board.rotation_degrees.y = side_sign * 90.0
+
 		r_zone.add_child(rank_board)
 
 		add_child(r_zone)
@@ -527,15 +528,16 @@ func _build_hiace_taxi() -> void:
 	rim_mat.metallic = 0.90
 	rim_mat.roughness = 0.18
 
-	var w_positions: Array[Vector3] = [
-		Vector3(-0.98, 0.40, 1.58),
-		Vector3(0.98, 0.40, 1.58),
-		Vector3(-0.98, 0.40, -1.52),
-		Vector3(0.98, 0.40, -1.52)
-	]
+    var w_positions: Array[Vector3] = [
+		Vector3(-0.82, 0.38, 1.58),
+		Vector3(0.82, 0.38, 1.58),
+		Vector3(-0.82, 0.38, -1.52),
+		Vector3(0.82, 0.38, -1.52)  
+]
+
 	for idx: int in range(w_positions.size()):
 		var pivot: Node3D = Node3D.new()
-		pivot.position = w_positions[idx]
+		pivot.position = w_positions[ idx]
 		taxi_root.add_child(pivot)
 		if idx < 2:
 			front_wheel_pivots.append(pivot)
@@ -661,8 +663,9 @@ func _spawn_peak_hour_traffic() -> void:
 			var max_d: float = maxf(box.size.x, maxf(box.size.y, box.size.z))
 			var sf: float = 4.4 / maxf(max_d, 0.001)
 			inst.scale = Vector3(sf, sf, sf)
-			if box.size.x > box.size.z:
+			if box.size.z > box.size.x:
 				inst.rotation_degrees.y = 90.0
+
 			var c_off: Vector3 = box.get_center() * sf
 			var b_y: float = box.position.y * sf
 			inst.position = Vector3(-c_off.x, -b_y, -c_off.z)
@@ -737,9 +740,9 @@ func _build_hud() -> void:
 	tl_box.add_child(district_label)
 
 	status_label = _make_label("DRIVE INTO SIDE TAXI RANKS TO DROP OFF • 4 CAMERA VIEWS", 19, Color(1.0, 0.96, 0.80))
-	status_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	status_label.offset_top = 16.0
-	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	status_label.position = Vector2(310.0, 18.0)
+    status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	hud.add_child(status_label)
 
 	var tr_box: VBoxContainer = VBoxContainer.new()
