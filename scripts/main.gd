@@ -739,7 +739,7 @@ func _build_hud() -> void:
 	tl_box.add_child(cash_label)
 	tl_box.add_child(district_label)
 
-	status_label = _make_label("DRIVE INTO SIDE TAXI RANKS TO DROP OFF • 4 CAMERA VIEWS", 19, Color(1.0, 0.96, 0.80))
+    status_label = _make_label("DRIVE INTO SIDE TAXI RANKS TO DROP OFF • 4 CAMERA VIEWS", 19, Color(1.0, 0.96, 0.80))
 	status_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	status_label.position = Vector2(310.0, 18.0)
     status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
