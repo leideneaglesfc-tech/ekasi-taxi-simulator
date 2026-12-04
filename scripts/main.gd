@@ -1,13 +1,12 @@
 extends Node3D
 
 # --- VEHICLE & WORLD CONSTANTS ---
-var max_forward_speed: float = 29.0
+var max_forward_speed: float = 30.0
 const MAX_REVERSE_SPEED: float = 11.0
-var acceleration_power: float = 16.0
+var acceleration_power: float = 16.5
 const BRAKE_FORCE: float = 28.0
 const FRICTION: float = 7.5
 const TURN_SPEED: float = 2.15
-const ROAD_LIMIT_X: float = 15.5
 const WORLD_HALF_LEN: float = 480.0
 const MAX_PASSENGERS: int = 15
 
@@ -29,7 +28,7 @@ var accel_pressed: bool = false
 var brake_pressed: bool = false
 var camera_mode: int = 0
 
-var cash: int = 100
+var cash: int = 120
 var passengers: int = 0
 var hoot_cooldown: float = 0.0
 var status_timer: float = 0.0
@@ -38,14 +37,16 @@ var walk_phase: float = 0.0
 var engine_stage: int = 1
 var horn_upgraded: bool = false
 var livery_index: int = 0
+var taxi_damage: int = 0
 
 # --- NODE REFERENCES ---
 var taxi_root: Node3D
 var taxi_body: Node3D
 var cockpit_rig: Node3D
-var steering_wheel: MeshInstance3D
-var hiace_mesh_instance: MeshInstance3D
-var hiace_material: StandardMaterial3D
+var steering_wheel: Node3D
+var speedo_needle: MeshInstance3D
+var front_wheel_pivots: Array[Node3D] = []
+var spin_wheels: Array[MeshInstance3D] = []
 var camera: Camera3D
 
 var pickup_zones: Array[Node3D] = []
@@ -54,7 +55,7 @@ var pedestrians: Array[Node3D] = []
 var speed_traps: Array[Node3D] = []
 var rank_zones: Array[Node3D] = []
 
-# --- PROCEDURAL REALISTIC MATERIALS ---
+# --- PROCEDURAL HIGH-RES MATERIALS ---
 var mat_asphalt: StandardMaterial3D
 var mat_sand: StandardMaterial3D
 var mat_concrete: StandardMaterial3D
@@ -93,29 +94,30 @@ func _ready() -> void:
 func _create_realistic_materials() -> void:
 	var road_noise: FastNoiseLite = FastNoiseLite.new()
 	road_noise.noise_type = FastNoiseLite.TYPE_CELLULAR
-	road_noise.frequency = 0.42
+	road_noise.frequency = 0.45
 
 	var road_albedo: NoiseTexture2D = NoiseTexture2D.new()
-	road_albedo.width = 256
-	road_albedo.height = 256
+	road_albedo.width = 512
+	road_albedo.height = 512
 	road_albedo.seamless = true
 	road_albedo.noise = road_noise
 
 	var road_normal: NoiseTexture2D = NoiseTexture2D.new()
-	road_normal.width = 256
-	road_normal.height = 256
+	road_normal.width = 512
+	road_normal.height = 512
 	road_normal.seamless = true
 	road_normal.as_normal_map = true
-	road_normal.bump_strength = 4.5
+	road_normal.bump_strength = 5.0
 	road_normal.noise = road_noise
 
 	mat_asphalt = StandardMaterial3D.new()
-	mat_asphalt.albedo_color = Color(0.13, 0.14, 0.16)
+	mat_asphalt.albedo_color = Color(0.11, 0.12, 0.14)
 	mat_asphalt.albedo_texture = road_albedo
 	mat_asphalt.normal_enabled = true
 	mat_asphalt.normal_texture = road_normal
-	mat_asphalt.roughness = 0.86
-	mat_asphalt.uv1_scale = Vector3(10.0, 360.0, 1.0)
+	mat_asphalt.roughness = 0.78
+	mat_asphalt.metallic = 0.08
+	mat_asphalt.uv1_scale = Vector3(12.0, 400.0, 1.0)
 
 	var sand_noise: FastNoiseLite = FastNoiseLite.new()
 	sand_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
@@ -237,7 +239,7 @@ func _setup_sky_and_lighting() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.88, 0.78, 0.64)
-	env.fog_density = 0.0009
+	env.fog_density = 0.0005
 	env.glow_enabled = true
 	env.glow_intensity = 0.40
 
@@ -273,6 +275,23 @@ func _setup_audio() -> void:
 	add_child(engine_player)
 	engine_player.play()
 
+func _get_combined_aabb(node: Node) -> AABB:
+	var result: AABB = AABB()
+	var has_box: bool = false
+	if node is VisualInstance3D:
+		var vi: VisualInstance3D = node as VisualInstance3D
+		result = vi.get_aabb()
+		has_box = true
+	for child: Node in node.get_children():
+		var child_box: AABB = _get_combined_aabb(child)
+		if child_box.size != Vector3.ZERO:
+			if not has_box:
+				result = child_box
+				has_box = true
+			else:
+				result = result.merge(child_box)
+	return result
+
 func _build_cape_town_world() -> void:
 	var mat_yellow: StandardMaterial3D = StandardMaterial3D.new()
 	mat_yellow.albedo_color = Color(0.96, 0.78, 0.12)
@@ -282,11 +301,11 @@ func _build_cape_town_world() -> void:
 
 	var total_len: float = WORLD_HALF_LEN * 2.0
 
-	# Main Highway / Avenue & Cape Flats Sand
+	# High-Resolution Cape Town Highway & Cape Flats Terrain
 	add_child(_make_box(Vector3(16.0, 0.2, total_len), Vector3(0.0, -0.1, 0.0), mat_asphalt))
-	add_child(_make_box(Vector3(360.0, 0.18, total_len + 160.0), Vector3(0.0, -0.12, 0.0), mat_sand))
+	add_child(_make_box(Vector3(420.0, 0.18, total_len + 240.0), Vector3(0.0, -0.12, 0.0), mat_sand))
 
-	# Raised Sidewalks & Yellow Kerbs (with openings at each District Drive-In Taxi Rank!)
+	# Raised Sidewalks & Yellow Kerbs
 	for side: int in [-1, 1]:
 		var s: float = float(side)
 		add_child(_make_box(Vector3(0.32, 0.30, total_len), Vector3(s * 8.15, 0.05, 0.0), mat_yellow))
@@ -300,25 +319,28 @@ func _build_cape_town_world() -> void:
 		add_child(_make_box(Vector3(0.22, 0.02, 4.2), Vector3(0.0, 0.01, z_cursor), mat_yellow))
 		z_cursor += 10.0
 
-	# Rocky Sandstone & Fynbos Table Mountain, Devil's Peak & Lion's Head
-	var mat_mtn_rock: StandardMaterial3D = StandardMaterial3D.new()
-	mat_mtn_rock.albedo_color = Color(0.24, 0.26, 0.30)
-	mat_mtn_rock.roughness = 0.95
+	# Real 3D Table Mountain & Cape Town Harbour Backdrop!
+	var mtn_loaded: bool = false
+	if ResourceLoader.exists("res://cape_town_-_table_mountain_south_africa.glb"):
+		var mtn_scene: PackedScene = load("res://cape_town_-_table_mountain_south_africa.glb") as PackedScene
+		if mtn_scene != null:
+			var mtn_inst: Node3D = mtn_scene.instantiate() as Node3D
+			var m_box: AABB = _get_combined_aabb(mtn_inst)
+			var m_max: float = maxf(m_box.size.x, maxf(m_box.size.y, m_box.size.z))
+			var m_scale: float = 480.0 / maxf(m_max, 0.001)
+			mtn_inst.scale = Vector3(m_scale, m_scale, m_scale)
+			var m_center: Vector3 = m_box.get_center() * m_scale
+			var m_bottom: float = m_box.position.y * m_scale
+			mtn_inst.position = Vector3(-m_center.x, -m_bottom - 2.0, -WORLD_HALF_LEN - 180.0 - m_center.z)
+			add_child(mtn_inst)
+			mtn_loaded = true
 
-	var mat_mtn_fynbos: StandardMaterial3D = StandardMaterial3D.new()
-	mat_mtn_fynbos.albedo_color = Color(0.18, 0.28, 0.18)
-	mat_mtn_fynbos.roughness = 0.92
+	if not mtn_loaded:
+		var mat_mtn_rock: StandardMaterial3D = StandardMaterial3D.new()
+		mat_mtn_rock.albedo_color = Color(0.24, 0.26, 0.30)
+		add_child(_make_box(Vector3(240.0, 72.0, 38.0), Vector3(-8.0, 34.0, -WORLD_HALF_LEN - 85.0), mat_mtn_rock))
 
-	add_child(_make_box(Vector3(240.0, 72.0, 38.0), Vector3(-8.0, 34.0, -WORLD_HALF_LEN - 85.0), mat_mtn_rock))
-	add_child(_make_box(Vector3(210.0, 36.0, 44.0), Vector3(-8.0, 16.0, -WORLD_HALF_LEN - 74.0), mat_mtn_fynbos))
-	var devils_peak: MeshInstance3D = _make_box(Vector3(68.0, 58.0, 34.0), Vector3(-148.0, 24.0, -WORLD_HALF_LEN - 76.0), mat_mtn_rock)
-	devils_peak.rotation_degrees = Vector3(0.0, 0.0, -24.0)
-	add_child(devils_peak)
-	var lions_head: MeshInstance3D = _make_box(Vector3(54.0, 44.0, 32.0), Vector3(138.0, 18.0, -WORLD_HALF_LEN - 72.0), mat_mtn_rock)
-	lions_head.rotation_degrees = Vector3(0.0, 0.0, 22.0)
-	add_child(lions_head)
-
-	# District Overhead Gantries + Drive-In Side Taxi Rank Terminals in EVERY District!
+	# District Overhead Gantries + Real 3D Drive-In Taxi Rank Terminals!
 	var mat_gantry: StandardMaterial3D = StandardMaterial3D.new()
 	mat_gantry.albedo_color = Color(0.04, 0.36, 0.18)
 
@@ -327,62 +349,67 @@ func _build_cape_town_world() -> void:
 	rank_pad_mat.emission_enabled = true
 	rank_pad_mat.emission = Color(0.06, 0.45, 0.16)
 
+	var lot_scene: PackedScene = null
+	if ResourceLoader.exists("res://modern_corporate_parking_lot_-_3d_scene.glb"):
+		lot_scene = load("res://modern_corporate_parking_lot_-_3d_scene.glb") as PackedScene
+
 	for i: int in range(DISTRICTS.size()):
 		var dist: Dictionary = DISTRICTS[i]
 		var dz: float = dist["z"]
 		var dname: String = dist["name"]
 
-		# Highway Sign Gantry
 		add_child(_make_box(Vector3(0.32, 6.2, 0.32), Vector3(-8.6, 3.1, dz), mat_zinc))
 		add_child(_make_box(Vector3(0.32, 6.2, 0.32), Vector3(8.6, 3.1, dz), mat_zinc))
 		add_child(_make_box(Vector3(17.6, 1.45, 0.25), Vector3(0.0, 5.6, dz), mat_gantry))
 
 		var sign_3d: Label3D = Label3D.new()
-		sign_3d.text = dname + " • TAXI RANK ->"
+		sign_3d.text = dname + " • TAXI RANK"
 		sign_3d.font_size = 64
 		sign_3d.position = Vector3(0.0, 5.6, dz + 0.16)
 		add_child(sign_3d)
 
 		var sign_3d_back: Label3D = Label3D.new()
-		sign_3d_back.text = dname + " • TAXI RANK <-"
+		sign_3d_back.text = dname + " • TAXI RANK"
 		sign_3d_back.font_size = 64
 		sign_3d_back.position = Vector3(0.0, 5.6, dz - 0.16)
 		sign_3d_back.rotation_degrees.y = 180.0
 		add_child(sign_3d_back)
 
-		# Off-Road Drive-In Taxi Rank Parking Lot for this District
 		var side_sign: float = 1.0 if i % 2 == 0 else -1.0
-		var rank_x: float = side_sign * 19.5
+		var rank_x: float = side_sign * 20.5
 		var rank_z: float = dz - 16.0
 
-		# Paved Drive-In Apron connecting Road to Rank
-		add_child(_make_box(Vector3(24.0, 0.22, 26.0), Vector3(side_sign * 18.0, -0.09, rank_z), mat_asphalt))
+		add_child(_make_box(Vector3(26.0, 0.22, 28.0), Vector3(side_sign * 19.0, -0.09, rank_z), mat_asphalt))
 
 		var r_zone: Node3D = Node3D.new()
 		r_zone.position = Vector3(rank_x, 0.0, rank_z)
 		r_zone.set_meta("rank_name", dname)
 		r_zone.add_child(_make_box(Vector3(12.0, 0.06, 18.0), Vector3(0.0, 0.03, 0.0), rank_pad_mat))
-		# Parking Bay Lines
-		for bay_z: float in [-6.0, 0.0, 6.0]:
-			r_zone.add_child(_make_box(Vector3(10.0, 0.08, 0.22), Vector3(0.0, 0.04, bay_z), mat_white))
-		# Rank Shelter Roof & Pillars
-		r_zone.add_child(_make_box(Vector3(13.0, 0.28, 19.0), Vector3(0.0, 4.8, 0.0), mat_zinc))
-		for px: float in [-5.8, 5.8]:
-			for pz: float in [-8.5, 0.0, 8.5]:
-				r_zone.add_child(_make_box(Vector3(0.28, 4.8, 0.28), Vector3(px, 2.4, pz), mat_zinc))
+
+		if lot_scene != null:
+			var lot_inst: Node3D = lot_scene.instantiate() as Node3D
+			var l_box: AABB = _get_combined_aabb(lot_inst)
+			var l_max: float = maxf(l_box.size.x, maxf(l_box.size.y, l_box.size.z))
+			var l_scale: float = 24.0 / maxf(l_max, 0.001)
+			lot_inst.scale = Vector3(l_scale, l_scale, l_scale)
+			var l_center: Vector3 = l_box.get_center() * l_scale
+			var l_bottom: float = l_box.position.y * l_scale
+			lot_inst.position = Vector3(-l_center.x + side_sign * 4.0, -l_bottom + 0.02, -l_center.z)
+			if side_sign < 0.0:
+				lot_inst.rotation_degrees.y = 180.0
+			r_zone.add_child(lot_inst)
 
 		var rank_board: Label3D = Label3D.new()
 		rank_board.text = dname + "\nTAXI RANK"
 		rank_board.font_size = 56
-		rank_board.position = Vector3(-side_sign * 6.6, 4.2, 0.0)
+		rank_board.position = Vector3(-side_sign * 7.2, 4.2, 0.0)
 		rank_board.rotation_degrees.y = side_sign * 90.0
-
 		r_zone.add_child(rank_board)
 
 		add_child(r_zone)
 		rank_zones.append(r_zone)
 
-	# Houses, Spaza Shops, Vibacrete Walls & Trees (leaving clear space around Drive-In Ranks!)
+	# Houses, Spaza Shops, Vibacrete Walls & Trees
 	var plaster_colors: Array[Color] = [
 		Color(0.92, 0.86, 0.74),
 		Color(0.24, 0.50, 0.74),
@@ -416,7 +443,7 @@ func _build_cape_town_world() -> void:
 			for i: int in range(DISTRICTS.size()):
 				var side_sign: float = 1.0 if i % 2 == 0 else -1.0
 				var r_z: float = float(DISTRICTS[i]["z"]) - 16.0
-				if s == side_sign and absf(bz - r_z) < 22.0:
+				if s == side_sign and absf(bz - r_z) < 26.0:
 					near_rank = true
 					break
 			if near_rank:
@@ -470,11 +497,6 @@ func _build_cape_town_world() -> void:
 		bz += 24.0
 		idx += 1
 
-var front_wheel_pivots: Array[Node3D] = []
-var spin_wheels: Array[MeshInstance3D] = []
-var taxi_damage: int = 0
-var crash_flash_timer: float = 0.0
-
 func _build_hiace_taxi() -> void:
 	taxi_root = Node3D.new()
 	taxi_root.position = Vector3(3.2, 0.0, 405.0)
@@ -483,40 +505,36 @@ func _build_hiace_taxi() -> void:
 	taxi_body = Node3D.new()
 	taxi_root.add_child(taxi_body)
 
-	hiace_material = StandardMaterial3D.new()
-	hiace_material.metallic = 0.22
-	hiace_material.roughness = 0.18
-	hiace_material.clearcoat = 0.85
-	hiace_material.clearcoat_roughness = 0.12
+	var taxi_loaded: bool = false
+	if ResourceLoader.exists("res://toyota_hiace_passenger_van_l2h3_glx_2020.glb"):
+		var van_scene: PackedScene = load("res://toyota_hiace_passenger_van_l2h3_glx_2020.glb") as PackedScene
+		if van_scene != null:
+			var van_inst: Node3D = van_scene.instantiate() as Node3D
+			var v_box: AABB = _get_combined_aabb(van_inst)
+			var v_max: float = maxf(v_box.size.x, maxf(v_box.size.y, v_box.size.z))
+			var v_scale: float = 5.15 / maxf(v_max, 0.001)
+			van_inst.scale = Vector3(v_scale, v_scale, v_scale)
+			if v_box.size.x > v_box.size.z:
+				van_inst.rotation_degrees.y = 90.0
+			var v_center: Vector3 = v_box.get_center() * v_scale
+			var v_bottom: float = v_box.position.y * v_scale
+			van_inst.position = Vector3(-v_center.x, -v_bottom, -v_center.z)
+			taxi_body.add_child(van_inst)
+			taxi_loaded = true
 
-	if ResourceLoader.exists("res://Hiace_Base.png"):
-		var base_tex: Texture2D = load("res://Hiace_Base.png") as Texture2D
-		if base_tex != null:
-			hiace_material.albedo_texture = base_tex
-
-	if ResourceLoader.exists("res://Hiace.obj"):
+	if not taxi_loaded and ResourceLoader.exists("res://Hiace.obj"):
 		var hiace_mesh: Mesh = load("res://Hiace.obj") as Mesh
 		if hiace_mesh != null:
-			hiace_mesh_instance = MeshInstance3D.new()
-			hiace_mesh_instance.mesh = hiace_mesh
-			hiace_mesh_instance.material_override = hiace_material
-
+			var mi: MeshInstance3D = MeshInstance3D.new()
+			mi.mesh = hiace_mesh
 			var aabb: AABB = hiace_mesh.get_aabb()
-			var max_dim: float = maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
-			var scale_factor: float = 5.05 / maxf(max_dim, 0.001)
-			hiace_mesh_instance.scale = Vector3(scale_factor, scale_factor, scale_factor)
+			var sf: float = 5.05 / maxf(maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z)), 0.001)
+			mi.scale = Vector3(sf, sf, sf)
+			var c_off: Vector3 = aabb.get_center() * sf
+			mi.position = Vector3(-c_off.x, -(aabb.position.y * sf), -c_off.z)
+			taxi_body.add_child(mi)
 
-			if aabb.size.x > aabb.size.z:
-				hiace_mesh_instance.rotation_degrees.y = 90.0
-
-			var center_offset: Vector3 = aabb.get_center() * scale_factor
-			var bottom_y: float = aabb.position.y * scale_factor
-			hiace_mesh_instance.position = Vector3(-center_offset.x, -bottom_y, -center_offset.z)
-			taxi_body.add_child(hiace_mesh_instance)
-	else:
-		taxi_body.add_child(_make_box(Vector3(2.14, 1.85, 5.05), Vector3(0.0, 1.15, 0.0), hiace_material))
-
-	# Realistic Turning & Spinning 3D Wheels Aligned to Wheel Wells
+	# Turning & Spinning 3D Wheels
 	front_wheel_pivots.clear()
 	spin_wheels.clear()
 	var tire_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -528,34 +546,33 @@ func _build_hiace_taxi() -> void:
 	rim_mat.metallic = 0.90
 	rim_mat.roughness = 0.18
 
-    var w_positions: Array[Vector3] = [
+	var w_positions: Array[Vector3] = [
 		Vector3(-0.82, 0.38, 1.58),
 		Vector3(0.82, 0.38, 1.58),
 		Vector3(-0.82, 0.38, -1.52),
-		Vector3(0.82, 0.38, -1.52)  
-]
-
+		Vector3(0.82, 0.38, -1.52)
+	]
 	for idx: int in range(w_positions.size()):
 		var pivot: Node3D = Node3D.new()
-		pivot.position = w_positions[ idx]
+		pivot.position = w_positions[idx]
 		taxi_root.add_child(pivot)
 		if idx < 2:
 			front_wheel_pivots.append(pivot)
 
 		var w_mesh: MeshInstance3D = MeshInstance3D.new()
 		var cyl: CylinderMesh = CylinderMesh.new()
-		cyl.top_radius = 0.40
-		cyl.bottom_radius = 0.40
-		cyl.height = 0.26
+		cyl.top_radius = 0.38
+		cyl.bottom_radius = 0.38
+		cyl.height = 0.24
 		w_mesh.mesh = cyl
 		w_mesh.material_override = tire_mat
 		w_mesh.rotation_degrees = Vector3(0.0, 0.0, 90.0)
 
 		var hub: MeshInstance3D = MeshInstance3D.new()
 		var hub_cyl: CylinderMesh = CylinderMesh.new()
-		hub_cyl.top_radius = 0.23
-		hub_cyl.bottom_radius = 0.23
-		hub_cyl.height = 0.28
+		hub_cyl.top_radius = 0.22
+		hub_cyl.bottom_radius = 0.22
+		hub_cyl.height = 0.26
 		hub.mesh = hub_cyl
 		hub.material_override = rim_mat
 		w_mesh.add_child(hub)
@@ -563,26 +580,53 @@ func _build_hiace_taxi() -> void:
 		pivot.add_child(w_mesh)
 		spin_wheels.append(w_mesh)
 
-	# 3D Driver Cockpit Dashboard & Rotating Steering Wheel (Camera Mode 3)
+	# Realistic 3D Driver Cockpit, Instrument Cluster, A-Pillars & Rotating Steering Wheel
 	cockpit_rig = Node3D.new()
 	cockpit_rig.visible = false
 	taxi_body.add_child(cockpit_rig)
 
 	var dash_mat: StandardMaterial3D = StandardMaterial3D.new()
 	dash_mat.albedo_color = Color(0.11, 0.12, 0.14)
-	dash_mat.roughness = 0.72
+	dash_mat.roughness = 0.65
 
-	cockpit_rig.add_child(_make_box(Vector3(1.85, 0.28, 0.50), Vector3(0.0, 1.32, 2.02), dash_mat))
-	steering_wheel = MeshInstance3D.new()
-	var sw_cyl: CylinderMesh = CylinderMesh.new()
-	sw_cyl.top_radius = 0.23
-	sw_cyl.bottom_radius = 0.23
-	sw_cyl.height = 0.05
-	steering_wheel.mesh = sw_cyl
-	steering_wheel.material_override = dash_mat
-	steering_wheel.position = Vector3(0.46, 1.50, 1.76)
+	var gauge_face_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gauge_face_mat.albedo_color = Color(0.04, 0.14, 0.20)
+	gauge_face_mat.emission_enabled = true
+	gauge_face_mat.emission = Color(0.10, 0.55, 0.85)
+	gauge_face_mat.emission_energy_multiplier = 1.4
+
+	var needle_mat: StandardMaterial3D = StandardMaterial3D.new()
+	needle_mat.albedo_color = Color(1.0, 0.20, 0.15)
+	needle_mat.emission_enabled = true
+	needle_mat.emission = Color(1.0, 0.20, 0.15)
+	needle_mat.emission_energy_multiplier = 2.2
+
+	# Dashboard, Windshield A-Pillars & Rear-View Mirror
+	cockpit_rig.add_child(_make_box(Vector3(1.92, 0.34, 0.55), Vector3(0.0, 1.32, 2.02), dash_mat))
+	cockpit_rig.add_child(_make_box(Vector3(0.08, 0.78, 0.08), Vector3(-0.92, 1.72, 1.88), dash_mat))
+	cockpit_rig.add_child(_make_box(Vector3(0.08, 0.78, 0.08), Vector3(0.92, 1.72, 1.88), dash_mat))
+	cockpit_rig.add_child(_make_box(Vector3(0.28, 0.08, 0.04), Vector3(0.0, 2.02, 1.76), dash_mat))
+
+	# Glowing Speedometer Cluster & Moving Needle
+	cockpit_rig.add_child(_make_box(Vector3(0.36, 0.16, 0.04), Vector3(0.46, 1.52, 1.86), gauge_face_mat))
+	speedo_needle = _make_box(Vector3(0.02, 0.11, 0.02), Vector3(0.46, 1.52, 1.83), needle_mat)
+	cockpit_rig.add_child(speedo_needle)
+
+	# Multi-Spoke Rotating Steering Wheel
+	steering_wheel = Node3D.new()
+	steering_wheel.position = Vector3(0.46, 1.48, 1.72)
 	steering_wheel.rotation_degrees = Vector3(56.0, 0.0, 0.0)
 	cockpit_rig.add_child(steering_wheel)
+
+	var sw_rim: MeshInstance3D = MeshInstance3D.new()
+	var sw_torus: TorusMesh = TorusMesh.new()
+	sw_torus.inner_radius = 0.18
+	sw_torus.outer_radius = 0.22
+	sw_rim.mesh = sw_torus
+	sw_rim.material_override = dash_mat
+	steering_wheel.add_child(sw_rim)
+	steering_wheel.add_child(_make_box(Vector3(0.36, 0.03, 0.04), Vector3(0.0, 0.0, 0.0), dash_mat))
+	steering_wheel.add_child(_make_box(Vector3(0.04, 0.03, 0.18), Vector3(0.0, 0.0, 0.08), dash_mat))
 
 func _spawn_pickup_stops() -> void:
 	var pad_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -615,30 +659,25 @@ func _spawn_pickup_stops() -> void:
 		pickup_zones.append(zone)
 		stop_z -= 52.0
 
-func _get_combined_aabb(node: Node) -> AABB:
-	var result: AABB = AABB()
-	var has_box: bool = false
-	if node is VisualInstance3D:
-		var vi: VisualInstance3D = node as VisualInstance3D
-		result = vi.get_aabb()
-		has_box = true
-	for child: Node in node.get_children():
-		var child_box: AABB = _get_combined_aabb(child)
-		if child_box.size != Vector3.ZERO:
-			if not has_box:
-				result = child_box
-				has_box = true
-			else:
-				result = result.merge(child_box)
-	return result
-
 func _spawn_peak_hour_traffic() -> void:
-	var fbx_scenes: Array[PackedScene] = []
-	for path: String in ["res://FINAL_MODEL.fbx", "res://FINAL_MODEL_11.fbx"]:
+	var vehicle_paths: Array[String] = [
+		"res://2014_toyota_corolla_e180_eu_with_interior.glb",
+		"res://2018_ford_everestendeavour.glb",
+		"res://2018_ford_focus_rs.glb",
+		"res://ambulance_with_interior.glb",
+		"res://ford_everest_sport_2023.glb",
+		"res://suzuki_s-presso.glb",
+		"res://toyota_hilux__algerian_police.glb",
+		"res://FINAL_MODEL.fbx",
+		"res://FINAL_MODEL_11.fbx"
+	]
+
+	var loaded_scenes: Array[PackedScene] = []
+	for path: String in vehicle_paths:
 		if ResourceLoader.exists(path):
 			var sc: PackedScene = load(path) as PackedScene
 			if sc != null:
-				fbx_scenes.append(sc)
+				loaded_scenes.append(sc)
 
 	var car_colors: Array[Color] = [
 		Color(0.82, 0.16, 0.16),
@@ -648,24 +687,23 @@ func _spawn_peak_hour_traffic() -> void:
 		Color(0.95, 0.95, 0.97)
 	]
 
-	for i: int in range(22):
+	for i: int in range(24):
 		var car: Node3D = Node3D.new()
 		var lane_x: float = -3.8 if i % 2 == 0 else 3.8
 		var dir: float = 1.0 if lane_x < 0.0 else -1.0
-		car.position = Vector3(lane_x, 0.0, -450.0 + float(i) * 41.0)
+		car.position = Vector3(lane_x, 0.0, -450.0 + float(i) * 38.0)
 		car.rotation_degrees.y = 0.0 if dir > 0.0 else 180.0
 		car.set_meta("dir", dir)
 		car.set_meta("speed", randf_range(10.0, 15.5))
 
-		if fbx_scenes.size() > 0 and i % 3 != 0:
-			var inst: Node3D = fbx_scenes[i % fbx_scenes.size()].instantiate() as Node3D
+		if loaded_scenes.size() > 0:
+			var inst: Node3D = loaded_scenes[i % loaded_scenes.size()].instantiate() as Node3D
 			var box: AABB = _get_combined_aabb(inst)
 			var max_d: float = maxf(box.size.x, maxf(box.size.y, box.size.z))
 			var sf: float = 4.4 / maxf(max_d, 0.001)
 			inst.scale = Vector3(sf, sf, sf)
-			if box.size.z > box.size.x:
+			if box.size.x > box.size.z:
 				inst.rotation_degrees.y = 90.0
-
 			var c_off: Vector3 = box.get_center() * sf
 			var b_y: float = box.position.y * sf
 			inst.position = Vector3(-c_off.x, -b_y, -c_off.z)
@@ -680,7 +718,6 @@ func _spawn_peak_hour_traffic() -> void:
 
 		add_child(car)
 		traffic_cars.append(car)
-
 func _spawn_sidewalk_pedestrians() -> void:
 	var skin_mat: StandardMaterial3D = StandardMaterial3D.new()
 	skin_mat.albedo_color = Color(0.32, 0.20, 0.14)
@@ -727,22 +764,23 @@ func _build_hud() -> void:
 	add_child(hud)
 
 	var tl_box: VBoxContainer = VBoxContainer.new()
-	tl_box.position = Vector2(20.0, 16.0)
+	tl_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	tl_box.position = Vector2(24.0, 16.0)
 	hud.add_child(tl_box)
 
 	speed_label = _make_label("SPEED: 000 KM/H", 22, Color(1.0, 1.0, 1.0))
 	pass_label = _make_label("PASSENGERS: 00 / 15", 22, Color(1.0, 0.85, 0.25))
-	cash_label = _make_label("RANDS: R100", 22, Color(0.25, 0.95, 0.45))
+	cash_label = _make_label("RANDS: R120", 22, Color(0.25, 0.95, 0.45))
 	district_label = _make_label("AREA: CAPE TOWN CBD", 20, Color(0.55, 0.90, 1.0))
 	tl_box.add_child(speed_label)
 	tl_box.add_child(pass_label)
 	tl_box.add_child(cash_label)
 	tl_box.add_child(district_label)
 
-    status_label = _make_label("DRIVE INTO SIDE TAXI RANKS TO DROP OFF • 4 CAMERA VIEWS", 19, Color(1.0, 0.96, 0.80))
+	status_label = _make_label("DRIVE INTO SIDE TAXI RANKS TO DROP OFF • 4 CAMERA VIEWS", 19, Color(1.0, 0.96, 0.80))
 	status_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	status_label.position = Vector2(310.0, 18.0)
-    status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	hud.add_child(status_label)
 
 	var tr_box: VBoxContainer = VBoxContainer.new()
@@ -797,10 +835,6 @@ func _build_hud() -> void:
 	eng_btn.pressed.connect(_buy_engine_upgrade)
 	g_box.add_child(eng_btn)
 
-	var paint_btn: Button = _make_btn("CYCLE CUSTOM PAINT TINT - R80", Vector2(390.0, 44.0))
-	paint_btn.pressed.connect(_buy_paint_upgrade)
-	g_box.add_child(paint_btn)
-
 	var horn_btn: Button = _make_btn("AIR-HORN TRAFFIC CLEARING - R120", Vector2(390.0, 44.0))
 	horn_btn.pressed.connect(_buy_horn_upgrade)
 	g_box.add_child(horn_btn)
@@ -852,7 +886,6 @@ func _build_hud() -> void:
 
 	br_row.add_child(brake_btn)
 	br_row.add_child(gas_btn)
-
 func _buy_repair() -> void:
 	if cash >= 60 and taxi_damage > 0:
 		cash -= 60
@@ -868,20 +901,6 @@ func _buy_engine_upgrade() -> void:
 		max_forward_speed += 5.5
 		acceleration_power += 3.5
 		status_label.text = "STAGE %d TURBO INSTALLED!" % engine_stage
-		status_timer = 3.0
-
-func _buy_paint_upgrade() -> void:
-	if cash >= 80:
-		cash -= 80
-		livery_index = (livery_index + 1) % 4
-		var tints: Array[Color] = [
-			Color(1.0, 1.0, 1.0),
-			Color(1.0, 0.88, 0.55),
-			Color(0.65, 0.85, 1.0),
-			Color(0.45, 0.48, 0.52)
-		]
-		hiace_material.albedo_color = tints[livery_index]
-		status_label.text = "NEW HIACE PAINT COAT APPLIED!"
 		status_timer = 3.0
 
 func _buy_horn_upgrade() -> void:
@@ -956,8 +975,6 @@ func _process(delta: float) -> void:
 
 	if hoot_cooldown > 0.0:
 		hoot_cooldown -= delta
-	if crash_flash_timer > 0.0:
-		crash_flash_timer -= delta
 	if status_timer > 0.0:
 		status_timer -= delta
 		if status_timer <= 0.0:
@@ -991,12 +1008,14 @@ func _process(delta: float) -> void:
 	taxi_root.position.x = clampf(taxi_root.position.x, -26.0, 26.0)
 	taxi_root.position.z = clampf(taxi_root.position.z, -WORLD_HALF_LEN + 8.0, WORLD_HALF_LEN - 8.0)
 
-	# Realistic Turning & Spinning Wheels + Steering Wheel Rotation
+	# Turning & Spinning Wheels + Steering Wheel & Speedometer Needle Rotation
 	for p: Node3D in front_wheel_pivots:
 		p.rotation_degrees.y = lerpf(p.rotation_degrees.y, steer * 28.0, delta * 12.0)
 	for w: MeshInstance3D in spin_wheels:
 		w.rotate_x(current_speed * delta * 2.4)
 	steering_wheel.rotation_degrees.y = lerpf(steering_wheel.rotation_degrees.y, steer * 85.0, delta * 10.0)
+	var spd_ratio: float = clampf(absf(current_speed) / max_forward_speed, 0.0, 1.0)
+	speedo_needle.rotation_degrees.z = lerpf(70.0, -70.0, spd_ratio)
 
 	taxi_body.position.y = sin(engine_phase * TAU) * 0.015
 	taxi_body.rotation_degrees.z = lerpf(taxi_body.rotation_degrees.z, -steer * 4.5, delta * 8.0)
@@ -1021,7 +1040,6 @@ func _process(delta: float) -> void:
 				cash = maxi(0, cash - 40)
 				taxi_root.rotate_y(randf_range(-0.35, 0.35))
 				taxi_body.rotation_degrees.x = clampf(float(taxi_damage) * 1.4, 0.0, 5.0)
-				crash_flash_timer = 0.4
 				status_label.text = "ACCIDENT! -R40 REPAIR FEE (DAMAGE %d/3)" % taxi_damage
 				status_timer = 3.5
 
@@ -1050,7 +1068,6 @@ func _process(delta: float) -> void:
 			ped.rotation_degrees.x = 90.0
 			cash = maxi(0, cash - 80)
 			current_speed *= 0.4
-			crash_flash_timer = 0.4
 			status_label.text = "PEDESTRIAN HIT! -R80 HOSPITAL & METRO FINE!"
 			status_timer = 4.0
 
