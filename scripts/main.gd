@@ -482,4 +482,114 @@ func _make_btn(txt: String, min_sz: Vector2) -> Button:
 	b.text = txt
 	b.custom_minimum_size = min_sz
 	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 18)
+	return b
+
+func _make_box(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.position = pos
+	mi.material_override = mat
+	return mi
+
+
+func _play_gwaar_hoot() -> void:
+	if hoot_cooldown > 0.0:
+		return
+	hoot_cooldown = 0.4
+	status_label.text = "PEEP-PEEP! GWAAR HORN!"
+	status_timer = 2.0
+	hoot_player.play()
+	var pb: AudioStreamGeneratorPlayback = hoot_player.get_stream_playback() as AudioStreamGeneratorPlayback
+	if pb != null:
+		var frames: int = pb.get_frames_available()
+		for i: int in range(frames):
+			var t: float = float(i) / 22050.0
+			var wave: float = sin(TAU * 340.0 * t) * 0.35 + sin(TAU * 425.0 * t) * 0.35
+			pb.push_frame(Vector2(wave, wave))
+
+
+func _process(delta: float) -> void:
+	if hoot_cooldown > 0.0:
+		hoot_cooldown -= delta
+	if status_timer > 0.0:
+		status_timer -= delta
+		if status_timer <= 0.0:
+			status_label.text = "DELFT MAIN ROAD • PICK UP AT YELLOW ZONES • DROP AT GREEN RANK"
+
+	var key_accel: bool = accel_pressed or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
+	var key_brake: bool = brake_pressed or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
+	var steer: float = steer_input
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		steer = 1.0
+	elif Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		steer = -1.0
+
+	if key_accel:
+		if not gear_reverse:
+			current_speed = minf(MAX_FORWARD_SPEED, current_speed + ACCELERATION * delta)
+		else:
+			current_speed = maxf(-MAX_REVERSE_SPEED, current_speed - ACCELERATION * 0.8 * delta)
+	elif key_brake:
+		current_speed = move_toward(current_speed, 0.0, BRAKE_FORCE * delta)
+	else:
+		current_speed = move_toward(current_speed, 0.0, FRICTION * delta)
+
+	if absf(current_speed) > 0.4:
+		var dir_sign: float = 1.0 if current_speed >= 0.0 else -1.0
+		taxi_root.rotate_y(steer * TURN_SPEED * delta * dir_sign)
+
+	var forward_dir: Vector3 = taxi_root.global_transform.basis.z
+	taxi_root.position += forward_dir * current_speed * delta
+	taxi_root.position.x = clampf(taxi_root.position.x, -ROAD_LIMIT_X, ROAD_LIMIT_X)
+	taxi_root.position.z = clampf(taxi_root.position.z, -WORLD_HALF_LEN + 8.0, WORLD_HALF_LEN - 8.0)
+
+	for w: MeshInstance3D in wheels:
+		w.rotate_x(current_speed * delta * 2.2)
+	taxi_body.rotation_degrees.z = lerpf(taxi_body.rotation_degrees.z, -steer * 4.5, delta * 8.0)
+
+	if camera_mode == 0:
+		var target_cam: Vector3 = taxi_root.global_position - forward_dir * 8.5 + Vector3(0.0, 4.4, 0.0)
+		camera.global_position = camera.global_position.lerp(target_cam, delta * 8.0)
+		camera.look_at(taxi_root.global_position + forward_dir * 6.0 + Vector3(0.0, 1.4, 0.0))
+	elif camera_mode == 1:
+		var side_vec: Vector3 = taxi_root.global_transform.basis.x * 9.5 + Vector3(0.0, 3.0, 0.0)
+		camera.global_position = camera.global_position.lerp(taxi_root.global_position + side_vec, delta * 8.0)
+		camera.look_at(taxi_root.global_position + Vector3(0.0, 1.3, 0.0))
+	else:
+		camera.global_position = taxi_root.global_position + forward_dir * 1.3 + Vector3(0.0, 1.95, 0.0)
+		camera.look_at(taxi_root.global_position + forward_dir * 18.0 + Vector3(0.0, 1.5, 0.0))
+
+	for zone: Node3D in pickup_zones:
+		var active: bool = zone.get_meta("active", true)
+		if not active:
+			var t_left: float = zone.get_meta("respawn", 0.0) - delta
+			zone.set_meta("respawn", t_left)
+			if t_left <= 0.0:
+				zone.set_meta("active", true)
+				zone.visible = true
+		else:
+			if taxi_root.global_position.distance_to(zone.global_position) < 4.5 and absf(current_speed) < 6.0:
+				if passengers < MAX_PASSENGERS:
+					passengers += 1
+					cash += 15
+					zone.set_meta("active", false)
+					zone.set_meta("respawn", 12.0)
+					zone.visible = false
+					status_label.text = "COMMUTER BOARDED! +R15 FARE (%d/%d)" % [passengers, MAX_PASSENGERS]
+					status_timer = 3.0
+
+	if taxi_root.global_position.distance_to(rank_zone.global_position) < 8.5 and absf(current_speed) < 5.0 and passengers > 0:
+		var bonus: int = passengers * 20
+		cash += bonus
+		status_label.text = "RANK DROP-OFF COMPLETE! +R%d BONUS!" % bonus
+		status_timer = 4.0
+		passengers = 0
+
+	speed_label.text = "SPEED: %03d KM/H" % int(absf(current_speed) * 3.6)
+	pass_label.text = "PASSENGERS: %02d / %d" % [passengers, MAX_PASSENGERS]
+	cash_label.text = "RANDS: R%d" % cash
+	gear_label.text = "GEAR: %s" % ("R" if gear_reverse else "D")
 
