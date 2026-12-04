@@ -275,15 +275,19 @@ func _setup_audio() -> void:
 	add_child(engine_player)
 	engine_player.play()
 
-func _get_combined_aabb(node: Node) -> AABB:
+func _get_combined_aabb(node: Node, xform: Transform3D = Transform3D.IDENTITY) -> AABB:
+	var cur_xform: Transform3D = xform
+	if node is Node3D:
+		cur_xform = xform * (node as Node3D).transform
 	var result: AABB = AABB()
 	var has_box: bool = false
 	if node is VisualInstance3D:
-		var vi: VisualInstance3D = node as VisualInstance3D
-		result = vi.get_aabb()
-		has_box = true
+		var local_box: AABB = (node as VisualInstance3D).get_aabb()
+		if local_box.size != Vector3.ZERO and local_box.size.length() < 500.0:
+			result = cur_xform * local_box
+			has_box = true
 	for child: Node in node.get_children():
-		var child_box: AABB = _get_combined_aabb(child)
+		var child_box: AABB = _get_combined_aabb(child, cur_xform)
 		if child_box.size != Vector3.ZERO:
 			if not has_box:
 				result = child_box
@@ -291,6 +295,7 @@ func _get_combined_aabb(node: Node) -> AABB:
 			else:
 				result = result.merge(child_box)
 	return result
+
 
 func _build_cape_town_world() -> void:
 	var mat_yellow: StandardMaterial3D = StandardMaterial3D.new()
@@ -398,6 +403,11 @@ func _build_cape_town_world() -> void:
 			if side_sign < 0.0:
 				lot_inst.rotation_degrees.y = 180.0
 			r_zone.add_child(lot_inst)
+			for child: Node in lot_inst.find_children("*", "MeshInstance3D", true, false):
+				var mi: MeshInstance3D = child as MeshInstance3D
+				if mi.get_aabb().size.length() > 45.0:
+					mi.visible = false
+
 
 		var rank_board: Label3D = Label3D.new()
 		rank_board.text = dname + "\nTAXI RANK"
@@ -546,39 +556,41 @@ func _build_hiace_taxi() -> void:
 	rim_mat.metallic = 0.90
 	rim_mat.roughness = 0.18
 
-	var w_positions: Array[Vector3] = [
-		Vector3(-0.82, 0.38, 1.58),
-		Vector3(0.82, 0.38, 1.58),
-		Vector3(-0.82, 0.38, -1.52),
-		Vector3(0.82, 0.38, -1.52)
-	]
-	for idx: int in range(w_positions.size()):
-		var pivot: Node3D = Node3D.new()
-		pivot.position = w_positions[idx]
-		taxi_root.add_child(pivot)
-		if idx < 2:
-			front_wheel_pivots.append(pivot)
+		if not taxi_loaded:
+			var w_positions: Array[Vector3] = [
+				Vector3(-0.82, 0.38, 1.58),
+				Vector3(0.82, 0.38, 1.58),
+				Vector3(-0.82, 0.38, -1.52),
+				Vector3(0.82, 0.38, -1.52)
+			]
+			for idx: int in range(w_positions.size()):
+				var pivot: Node3D = Node3D.new()
+				pivot.position = w_positions[idx]
+				taxi_root.add_child(pivot)
+				if idx < 2:
+					front_wheel_pivots.append(pivot)
+	
+				var w_mesh: MeshInstance3D = MeshInstance3D.new()
+				var cyl: CylinderMesh = CylinderMesh.new()
+				cyl.top_radius = 0.38
+				cyl.bottom_radius = 0.38
+				cyl.height = 0.24
+				w_mesh.mesh = cyl
+				w_mesh.material_override = tire_mat
+				w_mesh.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	
+				var hub: MeshInstance3D = MeshInstance3D.new()
+				var hub_cyl: CylinderMesh = CylinderMesh.new()
+				hub_cyl.top_radius = 0.22
+				hub_cyl.bottom_radius = 0.22
+				hub_cyl.height = 0.26
+				hub.mesh = hub_cyl
+				hub.material_override = rim_mat
+				w_mesh.add_child(hub)
+	
+				pivot.add_child(w_mesh)
+				spin_wheels.append(w_mesh)
 
-		var w_mesh: MeshInstance3D = MeshInstance3D.new()
-		var cyl: CylinderMesh = CylinderMesh.new()
-		cyl.top_radius = 0.38
-		cyl.bottom_radius = 0.38
-		cyl.height = 0.24
-		w_mesh.mesh = cyl
-		w_mesh.material_override = tire_mat
-		w_mesh.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-
-		var hub: MeshInstance3D = MeshInstance3D.new()
-		var hub_cyl: CylinderMesh = CylinderMesh.new()
-		hub_cyl.top_radius = 0.22
-		hub_cyl.bottom_radius = 0.22
-		hub_cyl.height = 0.26
-		hub.mesh = hub_cyl
-		hub.material_override = rim_mat
-		w_mesh.add_child(hub)
-
-		pivot.add_child(w_mesh)
-		spin_wheels.append(w_mesh)
 
 	# Realistic 3D Driver Cockpit, Instrument Cluster, A-Pillars & Rotating Steering Wheel
 	cockpit_rig = Node3D.new()
