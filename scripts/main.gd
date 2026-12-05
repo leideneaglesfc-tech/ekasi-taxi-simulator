@@ -647,10 +647,9 @@ func _spawn_pickup_stops() -> void:
 	pad_mat.emission_enabled = true
 	pad_mat.emission = Color(0.75, 0.55, 0.05)
 
-	var skin_mat: StandardMaterial3D = StandardMaterial3D.new()
-	skin_mat.albedo_color = Color(0.32, 0.20, 0.14)
-
+	var human_pool: Array[PackedScene] = _load_human_character_pool()
 	var stop_z: float = 380.0
+	var idx: int = 0
 	while stop_z > -410.0:
 		var side_x: float = 6.2 if int(absf(stop_z)) % 2 == 0 else -6.2
 		var zone: Node3D = Node3D.new()
@@ -660,17 +659,17 @@ func _spawn_pickup_stops() -> void:
 
 		zone.add_child(_make_box(Vector3(3.2, 0.06, 5.5), Vector3(0.0, 0.03, 0.0), pad_mat))
 
-		var shirt: StandardMaterial3D = StandardMaterial3D.new()
-		shirt.albedo_color = Color(randf_range(0.2, 0.95), randf_range(0.2, 0.95), randf_range(0.2, 0.95))
-		var person: Node3D = Node3D.new()
+		var person: Node3D = _instantiate_scaled_person(human_pool, idx)
 		person.position = Vector3(1.2 if side_x > 0.0 else -1.2, 0.0, 0.0)
-		person.add_child(_make_box(Vector3(0.55, 1.05, 0.35), Vector3(0.0, 0.85, 0.0), shirt))
-		person.add_child(_make_box(Vector3(0.36, 0.36, 0.36), Vector3(0.0, 1.62, 0.0), skin_mat))
+		person.rotation_degrees.y = -90.0 if side_x > 0.0 else 90.0
 		zone.add_child(person)
 
 		add_child(zone)
 		pickup_zones.append(zone)
 		stop_z -= 52.0
+		idx += 1
+
+
 
 func _spawn_peak_hour_traffic() -> void:
 	var vehicle_paths: Array[String] = [
@@ -731,30 +730,78 @@ func _spawn_peak_hour_traffic() -> void:
 
 		add_child(car)
 		traffic_cars.append(car)
-func _spawn_sidewalk_pedestrians() -> void:
+func _load_human_character_pool() -> Array[PackedScene]:
+	var human_paths: Array[String] = [
+		"res://3d_character_young_boy.glb",
+		"res://game_ready_low_poly_character_tactical.glb",
+		"res://rigged_t-pose_human_male_w_50_face_blends.glb",
+		"res://set_of_cartoon_characters_low-poly.glb"
+	]
+	var pool: Array[PackedScene] = []
+	for path: String in human_paths:
+		if ResourceLoader.exists(path):
+			var sc: PackedScene = load(path) as PackedScene
+			if sc != null:
+				pool.append(sc)
+	return pool
+
+func _instantiate_scaled_person(pool: Array[PackedScene], index: int) -> Node3D:
+	if pool.size() > 0:
+		var inst: Node3D = pool[index % pool.size()].instantiate() as Node3D
+		var root_children: Array[Node3D] = []
+		for c: Node in inst.get_children():
+			if c is Node3D and _get_combined_aabb(c).size != Vector3.ZERO:
+				root_children.append(c as Node3D)
+		if root_children.size() > 1:
+			var picked: Node3D = root_children[index % root_children.size()]
+			for other: Node3D in root_children:
+				if other != picked:
+					other.visible = false
+
+		var box: AABB = _get_combined_aabb(inst)
+		if box.size.y > 0.001:
+			var sf: float = 1.72 / box.size.y
+			inst.scale = Vector3(sf, sf, sf)
+			var c_off: Vector3 = box.get_center() * sf
+			var b_y: float = box.position.y * sf
+			inst.position = Vector3(-c_off.x, -b_y, -c_off.z)
+
+		for anim_node: Node in inst.find_children("*", "AnimationPlayer", true, false):
+			var ap: AnimationPlayer = anim_node as AnimationPlayer
+			var anim_list: PackedStringArray = ap.get_animation_list()
+			if anim_list.size() > 0:
+				ap.play(anim_list[0])
+		return inst
+
 	var skin_mat: StandardMaterial3D = StandardMaterial3D.new()
 	skin_mat.albedo_color = Color(0.32, 0.20, 0.14)
+	var shirt: StandardMaterial3D = StandardMaterial3D.new()
+	shirt.albedo_color = Color(randf_range(0.2, 0.95), randf_range(0.2, 0.95), randf_range(0.2, 0.95))
+	var person: Node3D = Node3D.new()
+	person.add_child(_make_box(Vector3(0.50, 1.02, 0.32), Vector3(0.0, 0.85, 0.0), shirt))
+	person.add_child(_make_box(Vector3(0.34, 0.34, 0.34), Vector3(0.0, 1.58, 0.0), skin_mat))
+	return person
 
-	var pants_mat: StandardMaterial3D = StandardMaterial3D.new()
-	pants_mat.albedo_color = Color(0.14, 0.18, 0.28)
+func _spawn_sidewalk_pedestrians() -> void:
+	var human_pool: Array[PackedScene] = _load_human_character_pool()
 
 	for i: int in range(36):
 		var ped: Node3D = Node3D.new()
 		var side: float = -1.0 if i % 2 == 0 else 1.0
 		var walk_dir: float = 1.0 if i % 3 == 0 else -1.0
 		ped.position = Vector3(side * 9.8, 0.16, -440.0 + float(i) * 24.5)
+		ped.rotation_degrees.y = 0.0 if walk_dir > 0.0 else 180.0
 		ped.set_meta("dir", walk_dir)
 		ped.set_meta("speed", randf_range(1.2, 2.1))
 		ped.set_meta("knocked", 0.0)
 
-		var shirt: StandardMaterial3D = StandardMaterial3D.new()
-		shirt.albedo_color = Color(randf_range(0.15, 0.95), randf_range(0.15, 0.95), randf_range(0.15, 0.95))
+		var char_mesh: Node3D = _instantiate_scaled_person(human_pool, i + 1)
+		ped.add_child(char_mesh)
 
-		ped.add_child(_make_box(Vector3(0.42, 0.65, 0.26), Vector3(0.0, 0.35, 0.0), pants_mat))
-		ped.add_child(_make_box(Vector3(0.48, 0.65, 0.28), Vector3(0.0, 0.98, 0.0), shirt))
-		ped.add_child(_make_box(Vector3(0.30, 0.30, 0.30), Vector3(0.0, 1.48, 0.0), skin_mat))
 		add_child(ped)
 		pedestrians.append(ped)
+
+
 
 func _spawn_speed_traps() -> void:
 	var cop_blue: StandardMaterial3D = StandardMaterial3D.new()
