@@ -332,13 +332,13 @@ func _build_cape_town_world() -> void:
 			var mtn_inst: Node3D = mtn_scene.instantiate() as Node3D
 			var m_box: AABB = _get_combined_aabb(mtn_inst)
 			var m_max: float = maxf(m_box.size.x, maxf(m_box.size.y, m_box.size.z))
-			var m_scale: float = 480.0 / maxf(m_max, 0.001)
+			var m_scale: float = 680.0 / maxf(m_max, 0.001)
 			mtn_inst.scale = Vector3(m_scale, m_scale, m_scale)
 			var m_center: Vector3 = m_box.get_center() * m_scale
 			var m_bottom: float = m_box.position.y * m_scale
-			mtn_inst.position = Vector3(-m_center.x, -m_bottom - 2.0, -WORLD_HALF_LEN - 180.0 - m_center.z)
+			mtn_inst.position = Vector3(-m_center.x, -m_bottom - 22.0, -WORLD_HALF_LEN - 210.0 - m_center.z)
 			add_child(mtn_inst)
-			mtn_loaded = true
+
 
 	if not mtn_loaded:
 		var mat_mtn_rock: StandardMaterial3D = StandardMaterial3D.new()
@@ -405,8 +405,9 @@ func _build_cape_town_world() -> void:
 			r_zone.add_child(lot_inst)
 			for child: Node in lot_inst.find_children("*", "MeshInstance3D", true, false):
 				var mi: MeshInstance3D = child as MeshInstance3D
-				if mi.get_aabb().size.length() > 45.0:
+				if mi.mesh is SphereMesh or "sphere" in mi.name.to_lower() or "sky" in mi.name.to_lower() or "ball" in mi.name.to_lower(): or "env" in mi.name.to_lower() or mi.get_aabb().size.length() > 12.0:
 					mi.visible = false
+
 
 
 		var rank_board: Label3D = Label3D.new()
