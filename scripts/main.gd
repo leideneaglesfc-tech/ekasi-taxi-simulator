@@ -406,8 +406,7 @@ func _build_cape_town_world() -> void:
 			for child: Node in lot_inst.find_children("*", "MeshInstance3D", true, false):
 					var mi: MeshInstance3D = child as MeshInstance3D
 					if mi.mesh is SphereMesh or "sphere" in mi.name.to_lower() or "sky" in mi.name.to_lower() or "ball" in mi.name.to_lower():
-
-					mi.visible = false
+				            mi.visible = false
 
 
 
