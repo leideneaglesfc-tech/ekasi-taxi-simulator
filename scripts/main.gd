@@ -404,8 +404,9 @@ func _build_cape_town_world() -> void:
 				lot_inst.rotation_degrees.y = 180.0
 			r_zone.add_child(lot_inst)
 			for child: Node in lot_inst.find_children("*", "MeshInstance3D", true, false):
-				var mi: MeshInstance3D = child as MeshInstance3D
-				if mi.mesh is SphereMesh or "sphere" in mi.name.to_lower() or "sky" in mi.name.to_lower() or "ball" in mi.name.to_lower(): or "env" in mi.name.to_lower() or mi.get_aabb().size.length() > 12.0:
+					var mi: MeshInstance3D = child as MeshInstance3D
+					if mi.mesh is SphereMesh or "sphere" in mi.name.to_lower() or "sky" in mi.name.to_lower() or "ball" in mi.name.to_lower():
+
 					mi.visible = false
 
 
@@ -548,7 +549,7 @@ func _build_hiace_taxi() -> void:
 	# Turning & Spinning 3D Wheels
 	front_wheel_pivots.clear()
 	spin_wheels.clear()
-	    for w_node: Node in taxi_body.find_children("*", "Node3D", true, false):
+	for w_node: Node in taxi_body.find_children("*", "Node3D", true, false):
 		var wn: String = w_node.name.to_lower()
 		if "wheel" in wn or "tire" in wn or "tyre" in wn or "rim" in wn:
 			if w_node is MeshInstance3D:
@@ -567,7 +568,7 @@ func _build_hiace_taxi() -> void:
 	rim_mat.metallic = 0.90
 	rim_mat.roughness = 0.18
 
-		if not taxi_loaded:
+	if not taxi_loaded:
 			var w_positions: Array[Vector3] = [
 				Vector3(-0.82, 0.38, 1.58),
 				Vector3(0.82, 0.38, 1.58),
