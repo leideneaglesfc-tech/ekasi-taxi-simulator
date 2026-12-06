@@ -548,6 +548,16 @@ func _build_hiace_taxi() -> void:
 	# Turning & Spinning 3D Wheels
 	front_wheel_pivots.clear()
 	spin_wheels.clear()
+	    for w_node: Node in taxi_body.find_children("*", "Node3D", true, false):
+		var wn: String = w_node.name.to_lower()
+		if "wheel" in wn or "tire" in wn or "tyre" in wn or "rim" in wn:
+			if w_node is MeshInstance3D:
+				spin_wheels.append(w_node as MeshInstance3D)
+			if ("front" in wn or "fl" in wn or "fr" in wn or "_f" in wn) and w_node is Node3D:
+				front_wheel_pivots.append(w_node as Node3D)
+
+	
+
 	var tire_mat: StandardMaterial3D = StandardMaterial3D.new()
 	tire_mat.albedo_color = Color(0.08, 0.08, 0.10)
 	tire_mat.roughness = 0.78
@@ -641,13 +651,119 @@ func _build_hiace_taxi() -> void:
 	steering_wheel.add_child(_make_box(Vector3(0.36, 0.03, 0.04), Vector3(0.0, 0.0, 0.0), dash_mat))
 	steering_wheel.add_child(_make_box(Vector3(0.04, 0.03, 0.18), Vector3(0.0, 0.0, 0.08), dash_mat))
 
+func _create_articulated_human(seed_idx: int, is_waving: bool = false) -> Node3D:
+	var person: Node3D = Node3D.new()
+
+	var skin_tones: Array[Color] = [
+		Color(0.24, 0.14, 0.09),
+		Color(0.36, 0.22, 0.14),
+		Color(0.52, 0.34, 0.22),
+		Color(0.76, 0.56, 0.42)
+	]
+	var shirt_colors: Array[Color] = [
+		Color(0.85, 0.18, 0.18),
+		Color(0.14, 0.44, 0.82),
+		Color(0.95, 0.76, 0.14),
+		Color(0.14, 0.62, 0.34),
+		Color(0.94, 0.94, 0.96),
+		Color(0.16, 0.16, 0.20)
+	]
+	var pants_colors: Array[Color] = [
+		Color(0.12, 0.16, 0.28),
+		Color(0.14, 0.14, 0.16),
+		Color(0.38, 0.32, 0.24),
+		Color(0.22, 0.28, 0.36)
+	]
+
+	var skin_mat: StandardMaterial3D = StandardMaterial3D.new()
+	skin_mat.albedo_color = skin_tones[seed_idx % skin_tones.size()]
+	skin_mat.roughness = 0.65
+
+	var hair_mat: StandardMaterial3D = StandardMaterial3D.new()
+	hair_mat.albedo_color = Color(0.07, 0.06, 0.06)
+	hair_mat.roughness = 0.85
+
+	var shirt_mat: StandardMaterial3D = StandardMaterial3D.new()
+	shirt_mat.albedo_color = shirt_colors[(seed_idx * 3) % shirt_colors.size()]
+	shirt_mat.roughness = 0.75
+
+	var pants_mat: StandardMaterial3D = StandardMaterial3D.new()
+	pants_mat.albedo_color = pants_colors[(seed_idx * 2) % pants_colors.size()]
+	pants_mat.roughness = 0.82
+
+	var shoe_mat: StandardMaterial3D = StandardMaterial3D.new()
+	shoe_mat.albedo_color = Color(0.92, 0.92, 0.94) if seed_idx % 2 == 0 else Color(0.10, 0.10, 0.12)
+
+	person.add_child(_make_capsule(0.17, 0.56, Vector3(0.0, 1.14, 0.0), shirt_mat))
+	person.add_child(_make_capsule(0.15, 0.26, Vector3(0.0, 0.86, 0.0), pants_mat))
+
+	person.add_child(_make_capsule(0.055, 0.14, Vector3(0.0, 1.46, 0.0), skin_mat))
+	var head: MeshInstance3D = MeshInstance3D.new()
+	var head_sph: SphereMesh = SphereMesh.new()
+	head_sph.radius = 0.115
+	head_sph.height = 0.25
+	head.mesh = head_sph
+	head.material_override = skin_mat
+	head.position = Vector3(0.0, 1.61, 0.0)
+	person.add_child(head)
+
+	var hair: MeshInstance3D = MeshInstance3D.new()
+	var hair_sph: SphereMesh = SphereMesh.new()
+	hair_sph.radius = 0.118
+	hair_sph.height = 0.22
+	hair.mesh = hair_sph
+	hair.material_override = hair_mat
+	hair.position = Vector3(0.0, 1.64, -0.015)
+	person.add_child(hair)
+
+	var leg_l: Node3D = Node3D.new()
+	leg_l.name = "LegL"
+	leg_l.position = Vector3(-0.09, 0.82, 0.0)
+	leg_l.add_child(_make_capsule(0.072, 0.76, Vector3(0.0, -0.38, 0.0), pants_mat))
+	leg_l.add_child(_make_box(Vector3(0.11, 0.08, 0.22), Vector3(0.0, -0.78, 0.04), shoe_mat))
+	person.add_child(leg_l)
+
+	var leg_r: Node3D = Node3D.new()
+	leg_r.name = "LegR"
+	leg_r.position = Vector3(0.09, 0.82, 0.0)
+	leg_r.add_child(_make_capsule(0.072, 0.76, Vector3(0.0, -0.38, 0.0), pants_mat))
+	leg_r.add_child(_make_box(Vector3(0.11, 0.08, 0.22), Vector3(0.0, -0.78, 0.04), shoe_mat))
+	person.add_child(leg_r)
+
+	var arm_l: Node3D = Node3D.new()
+	arm_l.name = "ArmL"
+	arm_l.position = Vector3(-0.22, 1.34, 0.0)
+	arm_l.add_child(_make_capsule(0.052, 0.28, Vector3(0.0, -0.14, 0.0), shirt_mat))
+	arm_l.add_child(_make_capsule(0.044, 0.30, Vector3(0.0, -0.38, 0.0), skin_mat))
+	person.add_child(arm_l)
+
+	var arm_r: Node3D = Node3D.new()
+	arm_r.name = "ArmR"
+	arm_r.position = Vector3(0.22, 1.34, 0.0)
+	arm_r.add_child(_make_capsule(0.052, 0.28, Vector3(0.0, -0.14, 0.0), shirt_mat))
+	arm_r.add_child(_make_capsule(0.044, 0.30, Vector3(0.0, -0.38, 0.0), skin_mat))
+	if is_waving:
+		arm_r.rotation_degrees = Vector3(0.0, 0.0, -145.0)
+	person.add_child(arm_r)
+
+	return person
+
+func _make_capsule(rad: float, hgt: float, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var cm: CapsuleMesh = CapsuleMesh.new()
+	cm.radius = rad
+	cm.height = hgt
+	mi.mesh = cm
+	mi.position = pos
+	mi.material_override = mat
+	return mi
+
 func _spawn_pickup_stops() -> void:
 	var pad_mat: StandardMaterial3D = StandardMaterial3D.new()
 	pad_mat.albedo_color = Color(0.98, 0.80, 0.12)
 	pad_mat.emission_enabled = true
 	pad_mat.emission = Color(0.75, 0.55, 0.05)
 
-	var human_pool: Array[PackedScene] = _load_human_character_pool()
 	var stop_z: float = 380.0
 	var idx: int = 0
 	while stop_z > -410.0:
@@ -659,7 +775,7 @@ func _spawn_pickup_stops() -> void:
 
 		zone.add_child(_make_box(Vector3(3.2, 0.06, 5.5), Vector3(0.0, 0.03, 0.0), pad_mat))
 
-		var person: Node3D = _instantiate_scaled_person(human_pool, idx)
+		var person: Node3D = _create_articulated_human(idx, true)
 		person.position = Vector3(1.2 if side_x > 0.0 else -1.2, 0.0, 0.0)
 		person.rotation_degrees.y = -90.0 if side_x > 0.0 else 90.0
 		zone.add_child(person)
@@ -668,6 +784,8 @@ func _spawn_pickup_stops() -> void:
 		pickup_zones.append(zone)
 		stop_z -= 52.0
 		idx += 1
+
+
 
 
 
@@ -730,61 +848,7 @@ func _spawn_peak_hour_traffic() -> void:
 
 		add_child(car)
 		traffic_cars.append(car)
-func _load_human_character_pool() -> Array[PackedScene]:
-	var human_paths: Array[String] = [
-		"res://3d_character_young_boy.glb",
-		"res://game_ready_low_poly_character_tactical.glb",
-		"res://rigged_t-pose_human_male_w_50_face_blends.glb",
-		"res://set_of_cartoon_characters_low-poly.glb"
-	]
-	var pool: Array[PackedScene] = []
-	for path: String in human_paths:
-		if ResourceLoader.exists(path):
-			var sc: PackedScene = load(path) as PackedScene
-			if sc != null:
-				pool.append(sc)
-	return pool
-
-func _instantiate_scaled_person(pool: Array[PackedScene], index: int) -> Node3D:
-	if pool.size() > 0:
-		var inst: Node3D = pool[index % pool.size()].instantiate() as Node3D
-		var root_children: Array[Node3D] = []
-		for c: Node in inst.get_children():
-			if c is Node3D and _get_combined_aabb(c).size != Vector3.ZERO:
-				root_children.append(c as Node3D)
-		if root_children.size() > 1:
-			var picked: Node3D = root_children[index % root_children.size()]
-			for other: Node3D in root_children:
-				if other != picked:
-					other.visible = false
-
-		var box: AABB = _get_combined_aabb(inst)
-		if box.size.y > 0.001:
-			var sf: float = 1.72 / box.size.y
-			inst.scale = Vector3(sf, sf, sf)
-			var c_off: Vector3 = box.get_center() * sf
-			var b_y: float = box.position.y * sf
-			inst.position = Vector3(-c_off.x, -b_y, -c_off.z)
-
-		for anim_node: Node in inst.find_children("*", "AnimationPlayer", true, false):
-			var ap: AnimationPlayer = anim_node as AnimationPlayer
-			var anim_list: PackedStringArray = ap.get_animation_list()
-			if anim_list.size() > 0:
-				ap.play(anim_list[0])
-		return inst
-
-	var skin_mat: StandardMaterial3D = StandardMaterial3D.new()
-	skin_mat.albedo_color = Color(0.32, 0.20, 0.14)
-	var shirt: StandardMaterial3D = StandardMaterial3D.new()
-	shirt.albedo_color = Color(randf_range(0.2, 0.95), randf_range(0.2, 0.95), randf_range(0.2, 0.95))
-	var person: Node3D = Node3D.new()
-	person.add_child(_make_box(Vector3(0.50, 1.02, 0.32), Vector3(0.0, 0.85, 0.0), shirt))
-	person.add_child(_make_box(Vector3(0.34, 0.34, 0.34), Vector3(0.0, 1.58, 0.0), skin_mat))
-	return person
-
 func _spawn_sidewalk_pedestrians() -> void:
-	var human_pool: Array[PackedScene] = _load_human_character_pool()
-
 	for i: int in range(36):
 		var ped: Node3D = Node3D.new()
 		var side: float = -1.0 if i % 2 == 0 else 1.0
@@ -795,11 +859,12 @@ func _spawn_sidewalk_pedestrians() -> void:
 		ped.set_meta("speed", randf_range(1.2, 2.1))
 		ped.set_meta("knocked", 0.0)
 
-		var char_mesh: Node3D = _instantiate_scaled_person(human_pool, i + 1)
+		var char_mesh: Node3D = _create_articulated_human(i + 1, false)
 		ped.add_child(char_mesh)
 
 		add_child(ped)
 		pedestrians.append(ped)
+
 
 
 
@@ -1117,7 +1182,21 @@ func _process(delta: float) -> void:
 		var p_dir: float = ped.get_meta("dir", 1.0)
 		var p_spd: float = ped.get_meta("speed", 1.5)
 		ped.position.z += p_dir * p_spd * delta
-		ped.position.y = 0.16 + absf(sin(walk_phase + ped.position.x)) * 0.06
+		var stride: float = sin(walk_phase + float(ped.get_index()) * 0.9) * 32.0
+		ped.position.y = 0.16 + absf(sin(walk_phase + float(ped.get_index()) * 0.9)) * 0.04
+		var leg_l: Node3D = ped.find_child("LegL", true, false) as Node3D
+		var leg_r: Node3D = ped.find_child("LegR", true, false) as Node3D
+		var arm_l: Node3D = ped.find_child("ArmL", true, false) as Node3D
+		var arm_r: Node3D = ped.find_child("ArmR", true, false) as Node3D
+		if leg_l != null:
+			leg_l.rotation_degrees.x = stride
+		if leg_r != null:
+			leg_r.rotation_degrees.x = -stride
+		if arm_l != null:
+			arm_l.rotation_degrees.x = -stride * 0.75
+		if arm_r != null:
+			arm_r.rotation_degrees.x = stride * 0.75
+
 		if ped.position.z > WORLD_HALF_LEN:
 			ped.position.z = -WORLD_HALF_LEN
 		elif ped.position.z < -WORLD_HALF_LEN:
