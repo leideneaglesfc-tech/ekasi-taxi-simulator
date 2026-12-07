@@ -801,6 +801,7 @@ func _spawn_pickup_stops() -> void:
 
 func _spawn_peak_hour_traffic() -> void:
 	var vehicle_paths: Array[String] = [
+		"res://SRG_security_Everest_2023.glb",
 		"res://2014_toyota_corolla_e180_eu_with_interior.glb",
 		"res://2018_ford_everestendeavour.glb",
 		"res://2018_ford_focus_rs.glb",
@@ -949,15 +950,32 @@ func _build_hud() -> void:
 	gear_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tr_box.add_child(gear_label)
 
-	var gear_row: HBoxContainer = HBoxContainer.new()
-	gear_row.add_theme_constant_override("separation", 8)
-	var d_btn: Button = _make_btn("DRIVE (D)", Vector2(96.0, 44.0))
-	d_btn.pressed.connect(func() -> void: gear_reverse = false)
-	var r_btn: Button = _make_btn("REV (R)", Vector2(96.0, 44.0))
-	r_btn.pressed.connect(func() -> void: gear_reverse = true)
-	gear_row.add_child(d_btn)
-	gear_row.add_child(r_btn)
-	tr_box.add_child(gear_row)
+	var gear_console: Button = Button.new()
+	gear_console.custom_minimum_size = Vector2(198.0, 74.0)
+	gear_console.flat = true
+	gear_console.focus_mode = Control.FOCUS_NONE
+	gear_console.draw.connect(func() -> void:
+		var r: Rect2 = Rect2(Vector2.ZERO, gear_console.size)
+		gear_console.draw_rect(r, Color(0.08, 0.09, 0.11, 0.92), true)
+		gear_console.draw_rect(r, Color(0.55, 0.58, 0.64, 0.9), false, 2.0)
+		var track_x: float = 48.0
+		gear_console.draw_rect(Rect2(track_x - 6.0, 12.0, 12.0, 50.0), Color(0.02, 0.02, 0.03), true)
+		var fnt: Font = ThemeDB.fallback_font
+		var r_col: Color = Color(1.0, 0.28, 0.25) if gear_reverse else Color(0.55, 0.58, 0.62)
+		var d_col: Color = Color(0.22, 0.95, 0.45) if not gear_reverse else Color(0.55, 0.58, 0.62)
+		gear_console.draw_string(fnt, Vector2(74.0, 28.0), "R  REVERSE", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, r_col)
+		gear_console.draw_string(fnt, Vector2(74.0, 58.0), "D  DRIVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, d_col)
+		var knob_y: float = 20.0 if gear_reverse else 52.0
+		gear_console.draw_circle(Vector2(track_x, knob_y), 13.0, Color(0.18, 0.19, 0.22))
+		gear_console.draw_arc(Vector2(track_x, knob_y), 13.0, 0.0, TAU, 24, Color(0.88, 0.90, 0.94), 2.5)
+		gear_console.draw_circle(Vector2(track_x, knob_y), 5.0, r_col if gear_reverse else d_col)
+	)
+	gear_console.pressed.connect(func() -> void:
+		gear_reverse = not gear_reverse
+		gear_console.queue_redraw()
+	)
+	tr_box.add_child(gear_console)
+
 
 	# Garage & Accident Repair Panel
 	garage_panel = PanelContainer.new()
@@ -990,45 +1008,138 @@ func _build_hud() -> void:
 	g_box.add_child(close_btn)
 
 	# Bottom Controls
-	var bl_row: HBoxContainer = HBoxContainer.new()
-	bl_row.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	bl_row.offset_left = 22.0
-	bl_row.offset_bottom = -22.0
-	bl_row.offset_top = -105.0
-	bl_row.add_theme_constant_override("separation", 12)
-	hud.add_child(bl_row)
-
-	var left_btn: Button = _make_btn("LEFT", Vector2(105.0, 82.0))
-	left_btn.button_down.connect(func() -> void: steer_input = 1.0)
-	left_btn.button_up.connect(func() -> void: if steer_input > 0.0: steer_input = 0.0)
-
-	var right_btn: Button = _make_btn("RIGHT", Vector2(105.0, 82.0))
-	right_btn.button_down.connect(func() -> void: steer_input = -1.0)
-	right_btn.button_up.connect(func() -> void: if steer_input < 0.0: steer_input = 0.0)
-
-	var hoot_btn: Button = _make_btn("HOOT!", Vector2(105.0, 82.0))
+	# Interactive 3-Spoke Steering Wheel + Hoot Button (Bottom-Left)
+	var wheel_ctrl: Control = Control.new()
+	wheel_ctrl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	wheel_ctrl.offset_left = 22.0
+	wheel_ctrl.offset_top = -178.0
+	wheel_ctrl.offset_right = 178.0
+	wheel_ctrl.offset_bottom = -22.0
+	wheel_ctrl.set_meta("visual_angle", 0.0)
+	wheel_ctrl.draw.connect(func() -> void:
+			var c: Vector2 = wheel_ctrl.size * 0.5
+			var rad: float = 66.0
+			var ang: float = float(wheel_ctrl.get_meta("visual_angle"))
+			wheel_ctrl.draw_circle(c, rad + 6.0, Color(0.05, 0.06, 0.08, 0.55))
+			wheel_ctrl.draw_arc(c, rad, 0.0, TAU, 40, Color(0.12, 0.13, 0.15, 0.96), 14.0)
+			wheel_ctrl.draw_arc(c, rad, 0.0, TAU, 40, Color(0.36, 0.38, 0.42, 0.7), 2.0)
+			wheel_ctrl.draw_arc(c, rad, ang - PI * 0.5 - 0.14, ang - PI * 0.5 + 0.14, 10, Color(0.98, 0.80, 0.12), 14.0)
+			for sp_a: float in [ang, ang + PI, ang + PI * 0.5]:
+					var p2: Vector2 = c + Vector2(cos(sp_a), sin(sp_a)) * (rad - 6.0)
+					wheel_ctrl.draw_line(c, p2, Color(0.22, 0.24, 0.28), 11.0)
+			wheel_ctrl.draw_circle(c, 22.0, Color(0.14, 0.15, 0.18))
+			wheel_ctrl.draw_arc(c, 22.0, 0.0, TAU, 24, Color(0.75, 0.78, 0.84), 2.0)
+			wheel_ctrl.draw_arc(c, 9.0, 0.0, TAU, 18, Color(0.88, 0.90, 0.95), 2.0)
+	)
+	wheel_ctrl.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton:
+					var mb: InputEventMouseButton = ev as InputEventMouseButton
+					if mb.pressed:
+							var dx: float = clampf((mb.position.x - wheel_ctrl.size.x * 0.5) / 55.0, -1.0, 1.0)
+							steer_input = -dx
+							wheel_ctrl.set_meta("visual_angle", dx * 1.35)
+							wheel_ctrl.queue_redraw()
+					else:
+							steer_input = 0.0
+							wheel_ctrl.set_meta("visual_angle", 0.0)
+							wheel_ctrl.queue_redraw()
+			elif ev is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+					var mm: InputEventMouseMotion = ev as InputEventMouseMotion
+					var dx2: float = clampf((mm.position.x - wheel_ctrl.size.x * 0.5) / 55.0, -1.0, 1.0)
+					steer_input = -dx2
+					wheel_ctrl.set_meta("visual_angle", dx2 * 1.35)
+					wheel_ctrl.queue_redraw()
+		elif ev is InputEventScreenTouch:
+				var st: InputEventScreenTouch = ev as InputEventScreenTouch
+				if st.pressed:
+						var dx3: float = clampf((st.position.x - wheel_ctrl.size.x * 0.5) / 55.0, -1.0, 1.0)
+						steer_input = -dx3
+						wheel_ctrl.set_meta("visual_angle", dx3 * 1.35)
+						wheel_ctrl.queue_redraw()
+				else:
+						steer_input = 0.0
+						wheel_ctrl.set_meta("visual_angle", 0.0)
+						wheel_ctrl.queue_redraw()
+		elif ev is InputEventScreenDrag:
+				var sd: InputEventScreenDrag = ev as InputEventScreenDrag
+				var dx4: float = clampf((sd.position.x - wheel_ctrl.size.x * 0.5) / 55.0, -1.0, 1.0)
+				steer_input = -dx4
+				wheel_ctrl.set_meta("visual_angle", dx4 * 1.35)
+				wheel_ctrl.queue_redraw()
+	)
+	hud.add_child(wheel_ctrl)
+	
+	var hoot_btn: Button = _make_btn("HOOT", Vector2(78.0, 58.0))
+	hoot_btn.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	hoot_btn.offset_left = 192.0
+	hoot_btn.offset_top = -84.0
+	hoot_btn.offset_right = 270.0
+	hoot_btn.offset_bottom = -26.0
 	hoot_btn.pressed.connect(_play_gwaar_hoot)
+	hud.add_child(hoot_btn)
 
-	bl_row.add_child(left_btn)
-	bl_row.add_child(right_btn)
-	bl_row.add_child(hoot_btn)
-
+	# Realistic Brake Pedal & Accelerator Gas Pedal Icons (Bottom-Right)
 	var br_row: HBoxContainer = HBoxContainer.new()
 	br_row.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	br_row.offset_right = -22.0
-	br_row.offset_left = -255.0
+	br_row.offset_right = -24.0
+	br_row.offset_left = -224.0
 	br_row.offset_bottom = -22.0
-	br_row.offset_top = -105.0
-	br_row.add_theme_constant_override("separation", 12)
+	br_row.offset_top = -156.0
+	br_row.add_theme_constant_override("separation", 18)
 	hud.add_child(br_row)
 
-	var brake_btn: Button = _make_btn("BRAKE", Vector2(110.0, 82.0))
-	brake_btn.button_down.connect(func() -> void: brake_pressed = true)
-	brake_btn.button_up.connect(func() -> void: brake_pressed = false)
+	var brake_btn: Button = Button.new()
+	brake_btn.custom_minimum_size = Vector2(96.0, 130.0)
+	brake_btn.flat = true
+	brake_btn.focus_mode = Control.FOCUS_NONE
+	brake_btn.draw.connect(func() -> void:
+			var press_y: float = 8.0 if brake_pressed else 0.0
+			brake_btn.draw_rect(Rect2(40.0, 6.0 + press_y, 16.0, 46.0), Color(0.45, 0.48, 0.52), true)
+			var pad: Rect2 = Rect2(10.0, 46.0 + press_y, 76.0, 68.0)
+			brake_btn.draw_rect(pad, Color(0.14, 0.15, 0.18, 0.95), true)
+			var rim_c: Color = Color(1.0, 0.22, 0.20) if brake_pressed else Color(0.75, 0.78, 0.82)
+			brake_btn.draw_rect(pad, rim_c, false, 3.0)
+			for gy: float in [58.0, 72.0, 86.0, 100.0]:
+					brake_btn.draw_line(Vector2(20.0, gy + press_y), Vector2(76.0, gy + press_y), Color(0.32, 0.34, 0.38), 3.0)
+			brake_btn.draw_string(ThemeDB.fallback_font, Vector2(22.0, 127.0), "BRAKE", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, rim_c)
+	)
+	brake_btn.button_down.connect(func() -> void:
+		brake_pressed = true
+		brake_btn.queue_redraw()
+	)
+	brake_btn.button_up.connect(func() -> void:
+		brake_pressed = false
+		brake_btn.queue_redraw()
+	)
 
-	var gas_btn: Button = _make_btn("ACCEL", Vector2(110.0, 82.0))
-	gas_btn.button_down.connect(func() -> void: accel_pressed = true)
-	gas_btn.button_up.connect(func() -> void: accel_pressed = false)
+	var gas_btn: Button = Button.new()
+	gas_btn.custom_minimum_size = Vector2(82.0, 130.0)
+	gas_btn.flat = true
+	gas_btn.focus_mode = Control.FOCUS_NONE
+	gas_btn.draw.connect(func() -> void:
+			var press_y: float = 10.0 if accel_pressed else 0.0
+			gas_btn.draw_rect(Rect2(34.0, 4.0 + press_y, 14.0, 32.0), Color(0.45, 0.48, 0.52), true)
+			var pad: Rect2 = Rect2(16.0, 24.0 + press_y, 50.0, 92.0)
+			gas_btn.draw_rect(pad, Color(0.14, 0.15, 0.18, 0.95), true)
+			var rim_c: Color = Color(0.22, 0.96, 0.45) if accel_pressed else Color(0.75, 0.78, 0.82)
+			gas_btn.draw_rect(pad, rim_c, false, 3.0)
+			for gy: float in [38.0, 54.0, 70.0, 86.0, 102.0]:
+					gas_btn.draw_line(Vector2(24.0, gy + press_y), Vector2(58.0, gy + press_y), Color(0.32, 0.34, 0.38), 3.0)
+			gas_btn.draw_string(ThemeDB.fallback_font, Vector2(26.0, 127.0), "GAS", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, rim_c)
+	)
+	gas_btn.button_down.connect(func() -> void:
+			accel_pressed = true
+			gas_btn.queue_redraw()
+	)
+	gas_btn.button_up.connect(func() -> void:
+			accel_pressed = false
+			gas_btn.queue_redraw()
+	)
+
+	br_row.add_child(brake_btn)
+	br_row.add_child(gas_btn)
+
+
 
 	br_row.add_child(brake_btn)
 	br_row.add_child(gas_btn)
