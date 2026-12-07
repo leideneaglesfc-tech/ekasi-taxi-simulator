@@ -405,8 +405,10 @@ func _build_cape_town_world() -> void:
 			r_zone.add_child(lot_inst)
 			for child: Node in lot_inst.find_children("*", "MeshInstance3D", true, false):
 					var mi: MeshInstance3D = child as MeshInstance3D
-					if mi.mesh is SphereMesh or "sphere" in mi.name.to_lower() or "sky" in mi.name.to_lower() or "ball" in mi.name.to_lower():
-				            mi.visible = false
+					var wb: AABB = _get_combined_aabb(mi)
+					if mi.mesh is SphereMesh or wb.size.x > 16.0 or wb.get_center().y > 4.2:
+							mi.visible = false
+
 
 
 
@@ -548,13 +550,21 @@ func _build_hiace_taxi() -> void:
 	# Turning & Spinning 3D Wheels
 	front_wheel_pivots.clear()
 	spin_wheels.clear()
-	for w_node: Node in taxi_body.find_children("*", "Node3D", true, false):
-		var wn: String = w_node.name.to_lower()
-		if "wheel" in wn or "tire" in wn or "tyre" in wn or "rim" in wn:
-			if w_node is MeshInstance3D:
-				spin_wheels.append(w_node as MeshInstance3D)
-			if ("front" in wn or "fl" in wn or "fr" in wn or "_f" in wn) and w_node is Node3D:
-				front_wheel_pivots.append(w_node as Node3D)
+	for w_node: Node in taxi_body.find_children("*", "MeshInstance3D", true, false):
+				var wm: MeshInstance3D = w_node as MeshInstance3D
+				var wn: String = wm.name.to_lower()
+				if "wheel" in wn or "tire" in wn or "tyre" in wn or "rim" in wn:
+						spin_wheels.append(wm)
+						var w_local_pos: Vector3 = taxi_root.to_local(wm.global_position)
+						if w_local_pos.z > 0.6 and wm.get_parent() != null:
+								var steer_wrap: Node3D = Node3D.new()
+								steer_wrap.position = wm.position
+								wm.get_parent().add_child(steer_wrap)
+								wm.reparent(steer_wrap)
+								wm.position = Vector3.ZERO
+								front_wheel_pivots.append(steer_wrap)
+
+
 
 	
 
@@ -832,12 +842,23 @@ func _spawn_peak_hour_traffic() -> void:
 			var max_d: float = maxf(box.size.x, maxf(box.size.y, box.size.z))
 			var sf: float = 4.4 / maxf(max_d, 0.001)
 			inst.scale = Vector3(sf, sf, sf)
-			if box.size.x > box.size.z:
-				inst.rotation_degrees.y = 90.0
+			var v_path: String = inst.scene_file_path.to_lower()
+			var y_offset: float = 0.0
+			if "suzuki" in v_path or "spresso" in v_path or "s-presso" in v_path:
+					inst.rotation_degrees.y = 90.0
+			elif box.size.x > box.size.z:
+					inst.rotation_degrees.y = 90.0
+			if "2018_ford_everest" in v_path or "everestendeavour" in v_path:
+					inst.rotation_degrees.y += 180.0
+			if "hilux" in v_path:
+					y_offset = 0.78
+			elif "corolla" in v_path:
+					y_offset = -0.45
 			var c_off: Vector3 = box.get_center() * sf
 			var b_y: float = box.position.y * sf
-			inst.position = Vector3(-c_off.x, -b_y, -c_off.z)
+			inst.position = Vector3(-c_off.x, -b_y + y_offset, -c_off.z)
 			car.add_child(inst)
+
 		else:
 			var cm: StandardMaterial3D = StandardMaterial3D.new()
 			cm.albedo_color = car_colors[i % car_colors.size()]
