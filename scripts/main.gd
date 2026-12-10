@@ -1043,29 +1043,29 @@ func _build_hud() -> void:
 							steer_input = 0.0
 							wheel_ctrl.set_meta("visual_angle", 0.0)
 							wheel_ctrl.queue_redraw()
-			elif ev is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			if ev is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 					var mm: InputEventMouseMotion = ev as InputEventMouseMotion
 					var dx2: float = clampf((mm.position.x - wheel_ctrl.size.x * 0.5) / 55.0, -1.0, 1.0)
 					steer_input = -dx2
 					wheel_ctrl.set_meta("visual_angle", dx2 * 1.35)
 					wheel_ctrl.queue_redraw()
-		elif ev is InputEventScreenTouch:
-				var st: InputEventScreenTouch = ev as InputEventScreenTouch
-				if st.pressed:
-						var dx3: float = clampf((st.position.x - wheel_ctrl.size.x * 0.5) / 55.0, -1.0, 1.0)
-						steer_input = -dx3
-						wheel_ctrl.set_meta("visual_angle", dx3 * 1.35)
-						wheel_ctrl.queue_redraw()
-				else:
-						steer_input = 0.0
-						wheel_ctrl.set_meta("visual_angle", 0.0)
-						wheel_ctrl.queue_redraw()
-		elif ev is InputEventScreenDrag:
-				var sd: InputEventScreenDrag = ev as InputEventScreenDrag
-				var dx4: float = clampf((sd.position.x - wheel_ctrl.size.x * 0.5) / 55.0, -1.0, 1.0)
-				steer_input = -dx4
-				wheel_ctrl.set_meta("visual_angle", dx4 * 1.35)
-				wheel_ctrl.queue_redraw()
+					if ev is InputEventScreenTouch:
+							var st: InputEventScreenTouch = ev as InputEventScreenTouch
+							if st.pressed:
+									var dx3: float = clampf((st.position.x - wheel_ctrl.size.x * 0.5) / 55.0, -1.0, 1.0)
+									steer_input = -dx3
+									wheel_ctrl.set_meta("visual_angle", dx3 * 1.35)
+									wheel_ctrl.queue_redraw()
+						else:
+									steer_input = 0.0
+									wheel_ctrl.set_meta("visual_angle", 0.0)
+									wheel_ctrl.queue_redraw()
+					if ev is InputEventScreenDrag:
+							var sd: InputEventScreenDrag = ev as InputEventScreenDrag
+							var dx4: float = clampf((sd.position.x - wheel_ctrl.size.x * 0.5) / 55.0, -1.0, 1.0)
+							steer_input = -dx4
+							wheel_ctrl.set_meta("visual_angle", dx4 * 1.35)
+							wheel_ctrl.queue_redraw()
 	)
 	hud.add_child(wheel_ctrl)
 	
